@@ -5,13 +5,13 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-import orjson
 import pytest
 import requests
 
 from api.admin_resource import AdminResource
 from api.api_resource import APIResource
 from api.tests.support import mock_app_context
+from api.utils import jsonlib
 
 
 class TestImportCardByName(unittest.TestCase):
@@ -57,7 +57,7 @@ class TestImportCardByName(unittest.TestCase):
         """Test that _scryfall_search returns card data for successful responses."""
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.content = orjson.dumps(
+        mock_response.content = jsonlib.dumps(
             {
                 "data": [{"name": "Lightning Bolt", "cmc": 1}],
                 "has_more": False,

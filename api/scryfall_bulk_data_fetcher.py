@@ -11,7 +11,6 @@ import zlib
 from collections.abc import Iterable, Iterator
 from enum import StrEnum
 
-import orjson
 import requests
 import zstandard as zstd
 from cachebox import TTLCache
@@ -19,6 +18,7 @@ from cachebox import cached as cachebox_cached
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from api.utils import jsonlib
 from api.utils.http_utils import make_user_agent
 
 logger = logging.getLogger(__name__)
@@ -267,8 +267,8 @@ class ScryfallBulkDataFetcher:
                     if not stripped:
                         continue
                     try:
-                        card = orjson.loads(stripped)
-                    except orjson.JSONDecodeError:
+                        card = jsonlib.loads(stripped)
+                    except jsonlib.JSONDecodeError:
                         card = None
                     # A non-dict line means the layout is not JSONL; skipping keeps the yielded
                     # type honest and lets the coverage check below turn it into a hard failure.

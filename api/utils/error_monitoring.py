@@ -10,7 +10,7 @@ import re
 import socket
 from typing import TYPE_CHECKING
 
-import orjson
+from api.utils import jsonlib
 
 if TYPE_CHECKING:
     import falcon
@@ -199,7 +199,7 @@ def can_serialize(iobj: object) -> bool:
     """
     max_json_object_length = 16_000
     try:
-        s = orjson.dumps(iobj).decode("utf-8")
+        s = jsonlib.dumps_str(iobj)
         return len(s) < max_json_object_length
-    except TypeError:
+    except jsonlib.JSONEncodeError:
         return False

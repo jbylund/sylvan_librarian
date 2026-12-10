@@ -79,7 +79,7 @@ cache = SharedCache(
     arena_mb=None,      # override per-page arena size
 )
 
-key_bytes = orjson.dumps(key)  # serialize once, reuse for get and set
+key_bytes = jsonlib.dumps(key)  # api.utils.jsonlib; serialize once, reuse for get and set
 
 cached = cache.get(key_bytes)  # None on miss or expiry
 cache[key_bytes] = response    # value must have status/headers/body/result_count/total_cards
@@ -91,7 +91,7 @@ cache.invalidate()             # flush all entries immediately
 
 Measured on Apple M-series with a real 5,025-byte gzip-compressed response body
 (`/search?q=elf`, 500 warm keys). SharedCache numbers use pre-serialized `bytes` keys
-(orjson key serialization is ~85 ns, paid once per request by the caller).
+(JSON key serialization, `pydantic_core.to_json` on the benchmark's key shape, is ~280 ns, paid once per request by the caller).
 
 ### Backend comparison
 

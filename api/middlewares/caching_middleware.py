@@ -7,10 +7,10 @@ import os
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 from typing import cast as typecast
 
-import orjson
 from cachebox import LRUCache
 
 from api.settings import settings
+from api.utils import jsonlib
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -124,7 +124,7 @@ class CachingMiddleware:
         ]
         host = req.headers.get("X-PROXY-HOST") or req.headers.get("HOST")
         host = host.strip().lower() if isinstance(host, str) and host else None
-        return orjson.dumps(
+        return jsonlib.dumps(
             (
                 req.method,
                 req.relative_uri,
