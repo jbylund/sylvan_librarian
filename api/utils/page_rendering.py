@@ -17,9 +17,9 @@ import pathlib
 import cachebox
 import falcon
 import minify_html
-import orjson
 from cachebox import LRUCache
 
+from api.utils import jsonlib
 from api.utils.caching import cached
 
 # api/utils/page_rendering.py -> api/static. Anchored on the package directory rather than counting
@@ -180,4 +180,4 @@ def serialize_embedded_json(data: object) -> str:
     Returns:
         JSON string safe for embedding inside an inline HTML <script> block.
     """
-    return orjson.dumps(data).decode("utf-8").replace("<", "\\u003c")
+    return jsonlib.dumps_str(data).replace("<", "\\u003c")

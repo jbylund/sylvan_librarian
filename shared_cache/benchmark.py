@@ -21,7 +21,7 @@ from pathlib import Path
 import cachebox
 import cbor2
 import msgpack
-import orjson
+import pydantic_core
 
 sys.path.insert(0, str(Path(__file__).parent))
 from shared_cache import SharedCache
@@ -67,9 +67,11 @@ def make_key(i: int) -> tuple:
 KEYS = [make_key(i) for i in range(500)]
 MISS_KEY = make_key(999_999)
 
-# Pre-serialized bytes keys — SharedCache accepts bytes directly.
-KEYS_BYTES = [orjson.dumps(k) for k in KEYS]
-MISS_KEY_BYTES = orjson.dumps(MISS_KEY)
+# Pre-serialized bytes keys — SharedCache accepts bytes directly. The application builds them with
+# `api.utils.jsonlib.dumps`; this package ships without `api`, so the same backend is called directly.
+JSON_DUMPS = pydantic_core.to_json
+KEYS_BYTES = [JSON_DUMPS(k) for k in KEYS]
+MISS_KEY_BYTES = JSON_DUMPS(MISS_KEY)
 
 
 # ── Timing helper ────────────────────────────────────────────────────────────
@@ -103,7 +105,7 @@ def bench_serializers() -> None:
         ("pickle proto=2", lambda k: pickle.dumps(k, 2)),
         ("pickle proto=5", lambda k: pickle.dumps(k, 5)),
         ("marshal", marshal.dumps),
-        ("orjson", orjson.dumps),
+        ("pydantic_core", pydantic_core.to_json),
         ("msgpack", msgpack.packb),
         ("cbor2", cbor2.dumps),
         ("str().encode()", lambda k: str(k).encode()),
@@ -214,7 +216,7 @@ def bench_set_paths(cache_path: str, n_pages: int = 2) -> None:
 def bench_breakdown(cache_path: str, n_pages: int = 2) -> None:
     """Decompose SharedCache get_hit into its constituent phases.
 
-    Phase A  orjson key serialization          → orjson.dumps(key)
+    Phase A  JSON key serialization             → JSON_DUMPS(key)
     Phase B  lock + probe + pin + release      → _probe_only(key_bytes)
     Phase C  B + mmap→PyBytes copy             → _get_raw(key_bytes)
     Phase D  C + rkyv + Python objects         → _get_raw_decoded(key_bytes)
@@ -230,7 +232,7 @@ def bench_breakdown(cache_path: str, n_pages: int = 2) -> None:
     miss_bytes = MISS_KEY_BYTES
     n_iters = 100_000
 
-    measure(lambda: orjson.dumps(key), n_iters)  # caller's key serialization cost
+    measure(lambda: JSON_DUMPS(key), n_iters)  # caller's key serialization cost
     measure(lambda: c._probe_only(key_bytes), n_iters)  # lock + probe + release only
     measure(lambda: c._get_raw(key_bytes), n_iters)  # + mmap→PyBytes copy outside lock
     measure(lambda: c._get_raw_decoded(key_bytes), n_iters)  # + rkyv + Python objects

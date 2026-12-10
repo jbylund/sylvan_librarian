@@ -12,10 +12,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import orjson
 import psycopg
 from psycopg import sql
 from psycopg.rows import dict_row
+
+from api.utils import jsonlib
 
 _PG_TYPE: dict[str, str] = {
     "bigint": "bigint",
@@ -234,7 +235,7 @@ def bulk_upsert(  # noqa: PLR0913, PLR0917
 
     with conn.cursor(row_factory=dict_row) as cur:
         _quiet_statement_logging(cur)
-        cur.execute(stmt, [orjson.dumps(rows).decode()])
+        cur.execute(stmt, [jsonlib.dumps_str(rows)])
         counts = {"inserted": 0, "updated": 0, "unchanged": 0}
         for row in cur.fetchall():
             if row["inserted"]:

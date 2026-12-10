@@ -10,9 +10,8 @@ from typing import TYPE_CHECKING
 
 import falcon
 import falcon.media
-import orjson
 
-from api.utils import multiprocessing_utils
+from api.utils import jsonlib, multiprocessing_utils
 
 if TYPE_CHECKING:
     from multiprocessing.sharedctypes import Synchronized
@@ -150,8 +149,8 @@ class ApiWorker(multiprocessing.Process):
         api.add_sink(sink._handle, prefix="/")  # Route all requests to the sink handler
 
         json_handler = falcon.media.JSONHandler(
-            dumps=orjson.dumps,
-            loads=orjson.loads,
+            dumps=jsonlib.dumps,
+            loads=jsonlib.loads,
         )
         extra_handlers = {
             "application/json": json_handler,

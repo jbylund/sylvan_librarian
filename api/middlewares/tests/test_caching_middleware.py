@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-import orjson
 import pytest
 
 from api.middlewares.caching_middleware import CachedResponse, CachingMiddleware
+from api.utils import jsonlib
 
 
 class TestCachingMiddleware:
@@ -32,7 +32,7 @@ class TestCachingMiddleware:
         return resp
 
     def _cache_key(self, host: str | None = None, method: str = "GET") -> bytes:
-        return orjson.dumps(
+        return jsonlib.dumps(
             (
                 method,
                 "/search?q=lightning+bolt",
