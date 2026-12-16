@@ -155,3 +155,59 @@ def test_reserved_word_as_value_parity(query: str) -> None:
     value position, so e.g. 'o:or' silently lost its value and became 'o: OR'.
     """
     assert_parsers_agree(query)
+
+
+@pytest.mark.parametrize(
+    argnames=["query"],
+    argvalues=[
+        # `~`
+        ("~",),
+        ("-~",),
+        ("o:~",),
+        ("o:~x",),
+        ("o:a~b",),
+        ("name:~",),
+        ("t:~",),
+        ("(o:~)",),
+        ("~ t:elf",),
+        ("o:~ OR o:~x",),
+        ("!~",),
+        # `,`
+        (",",),
+        ("-,",),
+        (",jace",),
+        ("jace, re",),
+        ("(jace, re)",),
+        ("(jace),(re)",),
+        ("jace, OR re",),
+        ("jace,-re",),
+        ("jace-beleren,",),
+        ("!jace,",),
+        ("name:,",),
+        ("name:,,",),
+        ("name:jace,",),
+        ("name:jace, re",),
+        ("name:jace,re",),
+        ("o:a,b,c",),
+        ("o:draw, flying",),
+        ("o:draw, -t:land",),
+        ("t:elf,",),
+        ("r:rare,",),
+        ("f:modern,",),
+        ("name:~,",),
+        # Rejected by both: a comma glued to a color is part of the value, which is no color.
+        ("c:r,",),
+        # Accepted by both: a comma can't continue a number, so it is a separator (`cmc>3`).
+        ("cmc>3,",),
+        ("cmc>3, t:elf",),
+    ],
+)
+def test_value_punctuation_parity(query: str) -> None:
+    """`~` and `,` lex alike in both parsers, so they accept and reject the same queries.
+
+    `~` is an ordinary value character. `,` is skipped when it stands alone, rides on the word it is
+    glued to, and is shed from a bare name. The hand parser's _WORD_START/_WORD_CONT/_SKIPPED and
+    pyparsing_based's _VALUE_PUNCT and word patterns each spell these rules out; a query here that
+    only one parser accepts means the two have drifted.
+    """
+    assert_parsers_agree(query)

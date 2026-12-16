@@ -1206,6 +1206,15 @@ def test_parse_combined_produces_queries() -> None:
             "a-b-c",
             BinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode("a-b-c")),
         ),
+        # A run of hyphens is kept in the one name word, after a plain word and after a numeric alias
+        (
+            "a--b---c",
+            BinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode("a--b---c")),
+        ),
+        (
+            "power--sink",
+            BinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode("power--sink")),
+        ),
         # Trailing dot in oracle text value (sentence-ending period)
         (
             "o:token.",
@@ -1243,6 +1252,8 @@ def test_parse_hyphenated_words(test_input: str, expected_ast: QueryNode) -> Non
     argnames="invalid_query",
     argvalues=[
         "word-",  # Standalone word ending with hyphen
+        "word--",  # A run of hyphens with nothing behind it glues nothing
+        "some--word-",  # ...nor does a single one after a glued run
         "-",  # Standalone hyphen
     ],
 )
@@ -1258,3 +1269,72 @@ def test_hyphenated_words_edge_cases_fail(invalid_query: str) -> None:
     """
     with pytest.raises(ValueError, match="Failed to parse query"):
         hand_parser.parse_str_to_query(invalid_query)
+
+
+@pytest.mark.parametrize("query", ["o:~", "o:~x", "o:a~b", "name:~", "t:~", "~"])
+def test_tilde_is_an_ordinary_value_character(parse_query, query: str) -> None:
+    """A `~` in a value lexes; it used to be "Unexpected character" and kill the whole query.
+
+    Measured on api.scryfall.com 2026-09-18: every one of these parses there and only the
+    rules-text one matches -- `o:~` 19,407, while `o:~x`, `o:a~b`, `name:~`, `t:~` and a bare `~`
+    are each 0 WITHOUT a query error.
+    """
+    parse_query(query)
+
+
+def test_tilde_parses_the_same_bare_as_quoted(parse_query) -> None:
+    """`o:~` and `o:"~"` are one search, which is what makes this a lexer fix and not a semantic one.
+
+    Both answer 19,407 on api.scryfall.com (2026-09-18). The quoted spelling always lexed -- it is
+    a string token -- so only the bare one was ever broken, and the two must now agree.
+    """
+    assert parse_query("o:~").root == parse_query('o:"~"').root
+
+
+def test_a_tilde_inside_a_word_keeps_the_word_whole(parse_query) -> None:
+    """The continuation half: `~` joins its word rather than splitting it.
+
+    `o:a~b` is a valid empty search on api.scryfall.com (2026-09-18) rather than two terms, so the
+    value has to arrive as the single string "a~b".
+    """
+    node = parse_query("o:a~b").root
+    assert isinstance(node, BinaryOperatorNode)
+    assert node.rhs == StringValueNode("a~b")
+
+
+@pytest.mark.parametrize(
+    ("bare", "equivalent"),
+    [
+        ("name:jace, re", 'name:"jace," re'),
+        ("jace, re", "jace re"),
+        ("(jace, re)", "(jace re)"),
+        ("name:jace,", 'name:"jace,"'),
+        ("name:jace,re", 'name:"jace,re"'),
+        ("o:draw, flying", 'o:"draw," flying'),
+        (",", ""),
+        (",jace", "jace"),
+    ],
+)
+def test_a_comma_parses_as_its_measured_equivalent(parse_query, bare: str, equivalent: str) -> None:
+    """A `,` follows the rules measured on api.scryfall.com, so each query is one search with its equivalent.
+
+    It used to be "Unexpected character" and kill the whole query, which bit names typed from a
+    card ("Jace, Reality Sculptor" -> `jace, re`). A comma GLUED to a field value rides on it
+    (`name:jace,` is `name:"jace,"`, `t:goblin,` matches nothing there too); a BARE name word sheds
+    it, and a comma standing alone is skipped like whitespace -- so `jace, re` is `jace re`, the 6
+    cards Scryfall answers (2026-11-07), where the literal `"jace," re` finds only 2.
+    """
+    assert parse_query(bare).root == parse_query(equivalent).root
+
+
+def test_a_comma_standing_alone_is_not_a_field_value(parse_query) -> None:
+    """`name:,` is `name:` -- the comma is skipped like whitespace, which leaves the field no value."""
+    with pytest.raises(ValueError, match="Failed to parse query"):
+        parse_query("name:,")
+
+
+def test_a_comma_inside_a_word_keeps_the_word_whole(parse_query) -> None:
+    """`name:jace,re` is the one value "jace,re", not two terms."""
+    node = parse_query("name:jace,re").root
+    assert isinstance(node, BinaryOperatorNode)
+    assert node.rhs == StringValueNode("jace,re")
