@@ -37,6 +37,10 @@ EQUIVALENCES = [
         "t:creature or t:artifact or t:enchantment or t:land or t:planeswalker or t:battle or t:summon or t:eaturecray",
     ),
     ("is:party", "t:creature (t:cleric or t:rogue or t:warrior or t:wizard or kw:changeling)"),
+    (
+        "is:partner",
+        't:legendary (kw:partner or kw:"choose a background" or kw:"doctor\'s companion" or t:background or (t:time t:doctor))',
+    ),
     ("is:outlaw", "t:assassin or t:mercenary or t:pirate or t:rogue or t:warlock or kw:changeling"),
     ("is:bear", "t:creature pow=2 tou=2 cmc=2"),
     # layout family
