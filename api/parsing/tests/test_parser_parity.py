@@ -208,3 +208,40 @@ def test_value_punctuation_parity(query: str) -> None:
     characters; a query here that only one parser accepts means the two lists have drifted.
     """
     assert_parsers_agree(query)
+
+
+@pytest.mark.parametrize(
+    argnames=["query"],
+    argvalues=[
+        # Accepted by both: the run glues a quoted string, or trails and is dropped.
+        ("usd-",),
+        ("cn-",),
+        ('cn-"a"',),
+        ("cmc -power-",),
+        ("a- b- c-",),
+        ('fire-"a\\"b"',),
+        # A numeric alias's subtraction stays arithmetic in both, whatever the space after the `-`.
+        ("cmc- 1",),
+        ("cmc- power",),
+        ("(cmc- (power))",),
+        ("cmc-- 1",),
+        # Rejected by both: no bare name word carries the hyphen.
+        ("-",),
+        ("fire-)",),
+        ("o:fire-",),
+        ("t:elf-",),
+        ("!fire-",),
+        ("!fire- ice",),
+        ('!fire-"ice"',),
+        ("cmc-power-",),
+        ("cmc+power-",),
+        ('fire-"ice',),
+    ],
+)
+def test_hyphen_run_in_a_bare_name_word_parity(query: str) -> None:
+    """Both parsers read a bare name word's trailing or quote-gluing hyphen run alike, and reject the same leftovers.
+
+    The hand parser's parse_hyphenated_name and pyparsing_based's _HYPHEN_NAME_WORD each spell the
+    rule; a query here that only one parser accepts means the two have drifted.
+    """
+    assert_parsers_agree(query)
