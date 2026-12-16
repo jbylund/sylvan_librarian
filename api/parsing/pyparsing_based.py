@@ -25,9 +25,11 @@ from pyparsing import (
 from api.parsing.card_query_nodes import CardAttributeNode, ExactNameNode, to_card_query_ast
 from api.parsing.colors import COLOR_ALIAS_TO_CODES
 from api.parsing.db_info import (
+    KNOWN_CARD_ATTRIBUTES,
     NUMERIC_CARD_ATTRIBUTES,
     PARSER_CLASS_TO_FIELD_INFOS,
     ParserClass,
+    collate_bare_value,
 )
 from api.parsing.mana_symbols import first_invalid_mana_symbol
 from api.parsing.nodes import (
@@ -115,6 +117,9 @@ def create_value_node(value: object) -> QueryNode:
 def make_binary_operator_node(tokens: list[object]) -> BinaryOperatorNode:
     """Create a BinaryOperatorNode, properly wrapping attributes and values."""
     left, operator, right = tokens
+    if isinstance(left, CardAttributeNode) and isinstance(right, str):
+        # A bare value, which a collated column reads without its `*` (collate_bare_value).
+        right = collate_bare_value(left.attribute_name, right)
     return BinaryOperatorNode(create_value_node(left), operator, create_value_node(right))
 
 
@@ -413,6 +418,12 @@ def create_all_condition_parsers(basic_parsers: dict, mana_parsers: dict, color_
     )
     attr_attr_condition.set_parse_action(make_binary_operator_node)
 
+    # A text value with a `*` in it, which is a character of the value (hand_parser._glue_stars). The
+    # lookahead is what makes it a STARRED value: without one this matches nothing, and the value is
+    # read by text_condition as it always was. A rarity or a format takes no `*`.
+    starred_text_value = Regex(rf"(?=[\w.{_VALUE_PUNCT}*-]*\*)[\w{_VALUE_PUNCT}*][\w.{_VALUE_PUNCT}*-]*")
+    starred_text_condition = create_condition_parser(text_attr_word, starred_text_value)
+
     condition = (
         mana_condition
         | rarity_condition
@@ -421,6 +432,7 @@ def create_all_condition_parsers(basic_parsers: dict, mana_parsers: dict, color_
         | date_condition
         | year_condition
         | unified_numeric_comparison
+        | starred_text_condition
         | text_condition
         | attr_attr_condition
     )
@@ -525,10 +537,17 @@ def get_parse_expr() -> ParserElement:  # noqa: PLR0915
 
     def make_implicit_name(tokens: list[object]) -> BinaryOperatorNode:
         token = tokens[0]
-        value = token[1] if isinstance(token, tuple) and token[0] == "quoted" else str(token)
+        value = token[1] if isinstance(token, tuple) and token[0] == "quoted" else collate_bare_value("name", str(token))
         return BinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode(value))
 
-    implicit_name = _implicit_name_value.set_parse_action(make_implicit_name)
+    # A bare name word with a `*` in it -- leading, inside or trailing -- read as the hand parser reads
+    # one: a run of hyphens only with a word character behind it. The lookahead keeps every other word
+    # (and every quoted string) on _implicit_name_value, and a word with a `*` in it is never the
+    # keyword `word` rejects.
+    starred_name_word = Regex(
+        rf"(?=[\w{_VALUE_PUNCT}*-]*\*)(?:[^\W\d]|[{_VALUE_PUNCT}*])(?:[\w{_VALUE_PUNCT}*]|-+(?=[\w{_VALUE_PUNCT}]))*"
+    )
+    implicit_name = (starred_name_word | _implicit_name_value).set_parse_action(make_implicit_name)
 
     def make_numeric_literal(tokens: list[object]) -> NumericValueNode:
         """Create a NumericValueNode for standalone numeric literals."""
@@ -617,11 +636,16 @@ def _get_implicit_and_tokenizer() -> ParserElement:
     lparen_tok = Literal("(").set_parse_action(lambda t: t[0])
     rparen_tok = Literal(")").set_parse_action(lambda t: t[0])
 
-    and_tok = CaselessKeyword("AND").set_parse_action(lambda t: t[0].upper())
-    or_tok = CaselessKeyword("OR").set_parse_action(lambda t: t[0].upper())
+    # Glued behind a `*`, `and`/`or` is the rest of that word (`*or` is a name word), not a keyword.
+    def not_after_star(s: str, loc: int, _tokens: object) -> bool:
+        return loc == 0 or s[loc - 1] != "*"
+
+    and_tok = CaselessKeyword("AND").set_parse_action(lambda t: t[0].upper()).add_condition(not_after_star)
+    or_tok = CaselessKeyword("OR").set_parse_action(lambda t: t[0].upper()).add_condition(not_after_star)
 
     comparison_tok = one_of(">= <= != : = > <").set_parse_action(lambda t: t[0])
-    arithmetic_tok = one_of("+ - * /").set_parse_action(lambda t: t[0])
+    arithmetic_tok = one_of("+ - /").set_parse_action(lambda t: t[0])
+    star_tok = Literal("*").set_parse_action(_make_star_token)
 
     exact_name_tok = Literal("!").set_parse_action(lambda t: t[0])
 
@@ -655,6 +679,7 @@ def _get_implicit_and_tokenizer() -> ParserElement:
         | and_tok
         | or_tok
         | comparison_tok
+        | star_tok
         | arithmetic_tok
         | exact_name_tok
         | float_tok
@@ -663,6 +688,69 @@ def _get_implicit_and_tokenizer() -> ParserElement:
     )
 
     return Optional(OneOrMore(one_token)).set_parse_action(lambda t: t.asList() if t else [])
+
+
+# `*` is an ordinary value character, but only where no arithmetic is being read, as a hyphen is
+# (hand_parser._glue_stars). _ARITH_PIECES splits a glued arithmetic run (`power-1`) into its terms.
+_ARITH_PIECES = re.compile(r"[-+/]")
+
+
+class _StarToken(str):
+    """A `*` read by the implicit-AND tokenizer, with whether whitespace stands on either side of it.
+
+    preprocess_implicit_and serializes the tokens with the whitespace dropped, so `ft *ft`, `ft * ft`
+    and `ft*ft` would all reach the grammar as `ft*ft`. Where a `*` is a word character rather than
+    multiplication, the whitespace is what says which word it belongs to, so it is kept here.
+    """
+
+    space_before: bool
+    space_after: bool
+
+
+def _make_star_token(s: str, loc: int, _tokens: object) -> _StarToken:
+    tok = _StarToken("*")
+    tok.space_before = loc == 0 or s[loc - 1].isspace()
+    tok.space_after = loc + 1 >= len(s) or s[loc + 1].isspace()
+    return tok
+
+
+def _ends_numeric_term(tokens: list[str], j: int) -> bool:
+    """Return True if tokens[j] closes a term a `*` after it could multiply, as the hand parser reads one.
+
+    That is a group, or a number or numeric attribute -- alone or ending a glued run like `power-1` --
+    unless it is the value of a non-numeric attribute (`o:2 *3` is `o:2` and a name word).
+    """
+    t = tokens[j]
+    if t == ")":
+        return True
+    if not all(_is_numeric_operand(piece) for piece in _ARITH_PIECES.split(t)):
+        return False
+    if j >= 2 and tokens[j - 1] in _COMPARISON_OPERATORS:  # noqa: PLR2004
+        attr = tokens[j - 2].lower()
+        return attr not in KNOWN_CARD_ATTRIBUTES or attr in NUMERIC_CARD_ATTRIBUTES
+    return True
+
+
+def _star_is_multiplication(tokens: list[str], i: int) -> bool:
+    """Return True if the `*` at tokens[i] multiplies, as hand_parser decides it: a numeric term on each side."""
+    if i == 0 or i + 1 >= len(tokens):
+        return False
+    after = tokens[i + 1]
+    return _ends_numeric_term(tokens, i - 1) and (after == "(" or _is_numeric_operand(_ARITH_PIECES.split(after)[0]))
+
+
+def _is_word_piece(t: str) -> bool:
+    return isinstance(t, _StarToken) or (_is_implicit_and_operand(t) and t[0] not in "\"'{")
+
+
+def _continues_word(tokens: list[str], k: int) -> bool:
+    """Return True if tokens[k], glued behind a word's `*`, is more of that word (`*ft`, `**`, `*-ft`).
+
+    A hyphen is, only with a word behind it: `ft*-` is `ft*` and a stray hyphen, as `ft-` is.
+    """
+    if tokens[k] == "-":
+        return k + 1 < len(tokens) and _is_word_piece(tokens[k + 1])
+    return _is_word_piece(tokens[k])
 
 
 def _tokenize_for_implicit_and(query: str) -> list[str]:
@@ -754,6 +842,9 @@ def preprocess_implicit_and(query: str) -> str:
     if not tokens:
         return ""
 
+    # The `*`s that are word characters rather than multiplication.
+    star_words = {i for i, t in enumerate(tokens) if isinstance(t, _StarToken) and not _star_is_multiplication(tokens, i)}
+
     result: list[str] = []
     i = 0
     while i < len(tokens):
@@ -785,6 +876,13 @@ def preprocess_implicit_and(query: str) -> str:
             and not skip_because_value
             and not is_arithmetic_minus
         )
+        if i in star_words or i + 1 in star_words:
+            # A word's `*`: a term boundary falls beside it only where whitespace does -- `ft*` is one
+            # word and `ft *` two, as are `*ft` and `* ft`.
+            glued = not next_tok.space_before if i + 1 in star_words else not tok.space_after and _continues_word(tokens, i + 1)
+            left = i in star_words or tok == ")" or _is_implicit_and_operand(tok)
+            right = i + 1 in star_words or next_tok in {"(", "-", "!"} or _is_implicit_and_operand(next_tok)
+            need_and = not glued and left and right
         if need_and:
             result.append("AND")
         i += 1
