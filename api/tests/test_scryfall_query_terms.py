@@ -1328,7 +1328,6 @@ class TestKeywordsScryfallHonors:
         [
             "block:khm",
             "b:khm",
-            "edition:khm",
             "lore:x",
             "artists:1",
             "mtgoid:1",
@@ -1340,10 +1339,7 @@ class TestKeywordsScryfallHonors:
             "paperprints:1",
             "papersets:1",
             "illustrations:1",
-            "edhrec:1",
             "usdfoil:1",
-            "collector:1",
-            "collectornumber:1",
             # The ones that were already here.
             "cube:vintage",
             "new:art",
@@ -1358,6 +1354,19 @@ class TestKeywordsScryfallHonors:
         assert result.query == query
         with pytest.raises(ValueError, match="Failed to"):
             parse_scryfall_query(result.query)
+
+    @pytest.mark.parametrize("term", ["edition:khm", "edhrec:1", "collector:1", "collectornumber:1"])
+    def test_a_keyword_the_parser_now_spells_is_kept_unwarned_and_parses(self, term):
+        """Four of the eighteen became parser spellings upstream (#1110), so the parser now answers them.
+
+        `edition:` is `set:`, `edhrec:` is `edhrec_rank`, `collector:` and `collectornumber:` are `cn:`.
+        The policy still keeps them unwarned, as before; only the parser's refusal is gone.
+        """
+        query = f"{term} e:khm t:god"
+        result = scryfall_term_policy(query)
+        assert result.warnings == []
+        assert result.query == query
+        parse_scryfall_query(result.query)
 
     @pytest.mark.parametrize(
         "term", ["fo:target", "fulloracle:target", "st:core", "settype:core", "set_type:core", "pt:6", "powtou:6"]
