@@ -8,6 +8,7 @@ pyparsing-based parse_search_query pipeline.
 from __future__ import annotations
 
 import datetime
+import string
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -137,12 +138,30 @@ class Token:
     value: str | int | float
     pos: int
     space_before: bool
+    # A NUMBER's spelling in the query, which `value` does not keep: `0796` lexes as the int 796 and
+    # `1.50` as the float 1.5. Only NUMBER tokens set it; see `text`.
+    raw: str | None = None
+
+    @property
+    def text(self) -> str:
+        """The token read as TEXT: a NUMBER as the query spelled it, anything else as its value.
+
+        A text value is glued back together from the lexer's pieces, and a hyphen splits a UUID into
+        WORD and NUMBER tokens -- `9afd8f12-0796-4500-aaa3-10b4a46ef6ec` lexes WORD MINUS NUMBER MINUS
+        NUMBER MINUS WORD MINUS WORD. Gluing `str(tok.value)` dropped `0796`'s leading zero and searched
+        for `9afd8f12-796-...`, an id that does not exist. Numeric contexts keep reading `value`.
+        """
+        return self.raw if self.raw is not None else str(self.value)
 
 
 _ARITH_OPS: frozenset[TT] = frozenset({TT.PLUS, TT.MINUS, TT.STAR, TT.SLASH})
-_WORD_START = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
-_WORD_CONT = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789.")
-_DIGIT = frozenset("0123456789")
+# `~` and `,` are ordinary value characters, at the start of a word and inside one, so a bare value
+# is the same search as its quoted spelling (`name:jace,` is `name:"jace,"`). pyparsing_based's
+# _VALUE_PUNCT holds the same characters. What `~` means in rules text (the card's own name) is not
+# handled here.
+_WORD_START = frozenset(string.ascii_letters + "_~,")
+_WORD_CONT = frozenset(string.ascii_letters + string.digits + "_.~,")
+_DIGIT = frozenset(string.digits)
 _SPACE = frozenset(" \t\r\n")
 
 
@@ -337,9 +356,9 @@ def tokenize(src: str) -> list[Token]:  # noqa: C901, PLR0912, PLR0915
                     j += 1
                 tokens.append(Token(TT.WORD, src[pos:j], start, sb))
             elif "." in src[pos:j]:
-                tokens.append(Token(TT.NUMBER, float(src[pos:j]), start, sb))
+                tokens.append(Token(TT.NUMBER, float(src[pos:j]), start, sb, raw=src[pos:j]))
             else:
-                tokens.append(Token(TT.NUMBER, int(src[pos:j]), start, sb))
+                tokens.append(Token(TT.NUMBER, int(src[pos:j]), start, sb, raw=src[pos:j]))
             pos = j
             continue
 
@@ -520,7 +539,7 @@ class Parser:
 
     # ── word dispatch ─────────────────────────────────────────────────────────
 
-    def parse_word_primary(self, word: str) -> QueryNode:
+    def parse_word_primary(self, word: str) -> QueryNode:  # noqa: PLR0911, PLR0912
         """Dispatch on whether word is a known attribute alias, keyword, or implicit name."""
         wl = word.lower()
         if wl in ("and", "or"):
@@ -547,7 +566,13 @@ class Parser:
                     return parity
                 return CardBinaryOperatorNode(CardAttributeNode(wl, ParserClass.NUMERIC), op, self.parse_num_expr_value())
             if next_tok.type in _ARITH_OPS and not next_tok.space_before:
+                start = self.pos
                 lhs = self._arith_tail(CardAttributeNode(wl, ParserClass.NUMERIC))
+                if self.pos == start:
+                    # The operator has no numeric term after it, so nothing was consumed and this is not
+                    # arithmetic: `power-sink` is the hyphenated name word `some-word` is. Returning the
+                    # bare attribute left the `-` unconsumed and failed the parse.
+                    return self.parse_hyphenated_name(word)
                 lhs = self._spaced_arith_tail(lhs)
                 if self.peek().type == TT.OP:
                     op = self.consume().value
@@ -694,17 +719,24 @@ class Parser:
     # ── implicit name (possibly hyphenated) ───────────────────────────────────
 
     def parse_hyphenated_name(self, first: str) -> CardBinaryOperatorNode:
-        """Build an implicit name node, greedily consuming no-space MINUS+WORD/NUMBER continuations."""
-        parts = [first]
-        while (
-            self.peek().type == TT.MINUS
-            and not self.peek().space_before
-            and self.peek(1).type in (TT.WORD, TT.NUMBER)
-            and not self.peek(1).space_before
-        ):
-            self.consume()  # MINUS
-            parts.append(str(self.consume().value))
-        return _name_node("-".join(parts))
+        """Build an implicit name node, greedily consuming no-space hyphens+WORD/NUMBER continuations.
+
+        A run of hyphens glues what follows it the way a single hyphen does: `some--word` is one name
+        word, as it is in pyparsing_based.py (whose word pattern allows any run of hyphens between two
+        word characters) and on Scryfall, where `fire--ice` answers what `fire-ice` does. The hyphens
+        are kept in the value. A run with no word or number directly behind it is left unconsumed.
+        """
+        word = first
+        while self.peek().type == TT.MINUS and not self.peek().space_before:
+            hyphens = 1
+            while self.peek(hyphens).type == TT.MINUS and not self.peek(hyphens).space_before:
+                hyphens += 1
+            after = self.peek(hyphens)
+            if after.type not in (TT.WORD, TT.NUMBER) or after.space_before:
+                break
+            self.pos += hyphens  # the MINUS run
+            word += "-" * hyphens + self.consume().text
+        return _name_node(word)
 
     # ── value parsers ─────────────────────────────────────────────────────────
 
@@ -738,7 +770,7 @@ class Parser:
             return RegexValueNode(str(tok.value))
         if tok.type in (TT.WORD, TT.NUMBER):
             self.consume()
-            word = str(tok.value)
+            word = tok.text
             # Greedily consume hyphenated continuation (no space on either side)
             while (
                 self.peek().type == TT.MINUS
@@ -747,7 +779,7 @@ class Parser:
                 and not self.peek(1).space_before
             ):
                 self.consume()
-                word += "-" + str(self.consume().value)
+                word += "-" + self.consume().text
             return StringValueNode(word)
         msg = f"Expected value for {attr!r}, got {tok.value!r} at position {tok.pos}"
         raise ParseError(msg)
