@@ -8,6 +8,7 @@ pyparsing-based parse_search_query pipeline.
 from __future__ import annotations
 
 import datetime
+import string
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -125,9 +126,13 @@ class Token:
 
 
 _ARITH_OPS: frozenset[TT] = frozenset({TT.PLUS, TT.MINUS, TT.STAR, TT.SLASH})
-_WORD_START = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
-_WORD_CONT = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789.")
-_DIGIT = frozenset("0123456789")
+# `~` and `,` are ordinary value characters, at the start of a word and inside one, so a bare value
+# is the same search as its quoted spelling (`name:jace,` is `name:"jace,"`). pyparsing_based's
+# _VALUE_PUNCT holds the same characters. What `~` means in rules text (the card's own name) is not
+# handled here.
+_WORD_START = frozenset(string.ascii_letters + "_~,")
+_WORD_CONT = frozenset(string.ascii_letters + string.digits + "_.~,")
+_DIGIT = frozenset(string.digits)
 _SPACE = frozenset(" \t\r\n")
 
 
@@ -552,7 +557,7 @@ class Parser:
         msg = f"Expected value after '{word}:' at position {val_tok.pos}"
         raise ParseError(msg)
 
-    def parse_word_primary(self, word: str) -> QueryNode:
+    def parse_word_primary(self, word: str) -> QueryNode:  # noqa: PLR0911, PLR0912
         """Dispatch on whether word is a known attribute alias, keyword, or implicit name."""
         wl = word.lower()
         if wl in ("and", "or"):
@@ -580,7 +585,13 @@ class Parser:
                 self.consume()
                 return CardBinaryOperatorNode(CardAttributeNode(wl, ParserClass.NUMERIC), op, self.parse_num_expr_value())
             if next_tok.type in _ARITH_OPS and not next_tok.space_before:
+                start = self.pos
                 lhs = self._arith_tail(CardAttributeNode(wl, ParserClass.NUMERIC))
+                if self.pos == start:
+                    # The operator has no numeric term after it, so nothing was consumed and this is not
+                    # arithmetic: `power-sink` is the hyphenated name word `some-word` is. Returning the
+                    # bare attribute left the `-` unconsumed and failed the parse.
+                    return self.parse_hyphenated_name(word)
                 lhs = self._spaced_arith_tail(lhs)
                 if self.peek().type == TT.OP:
                     op = self.consume().value
@@ -704,11 +715,16 @@ class Parser:
     # ── implicit name (possibly hyphenated) ───────────────────────────────────
 
     def parse_hyphenated_name(self, first: str) -> CardBinaryOperatorNode:
-        """Build an implicit name node, greedily consuming no-space MINUS+WORD/NUMBER and STAR continuations.
+        """Build an implicit name node, greedily consuming no-space hyphens+WORD/NUMBER and STAR continuations.
 
         A bare term is a ``name:`` search, so ``*`` reaches it for the same reason it reaches
         parse_text_value(): the collation deletes it. Measured 2026-08-16 -- ``q=ft*``, ``q=*ft*`` and
         ``q=ft`` all answer 1,628 on api.scryfall.com, and ``q=godzilla*`` answers ``q=godzilla``'s 8.
+
+        A run of hyphens glues what follows it the way a single hyphen does: `some--word` is one name
+        word, as it is in pyparsing_based.py (whose word pattern allows any run of hyphens between two
+        word characters) and on Scryfall, where `fire--ice` answers what `fire-ice` does. The hyphens
+        are kept in the value. A run with no word or number directly behind it is left unconsumed.
         """
         word = first
         while True:
@@ -725,9 +741,15 @@ class Parser:
                 self.consume()
                 word += nxt.text
                 continue
-            if nxt.type == TT.MINUS and self.peek(1).type in (TT.WORD, TT.NUMBER) and not self.peek(1).space_before:
-                self.consume()  # MINUS
-                word += "-" + self.consume().text
+            if nxt.type == TT.MINUS:
+                hyphens = 1
+                while self.peek(hyphens).type == TT.MINUS and not self.peek(hyphens).space_before:
+                    hyphens += 1
+                after = self.peek(hyphens)
+                if after.type not in (TT.WORD, TT.NUMBER) or after.space_before:
+                    break
+                self.pos += hyphens  # the MINUS run
+                word += "-" * hyphens + self.consume().text
                 continue
             break
         return _name_node(word)
@@ -765,7 +787,7 @@ class Parser:
             return RegexValueNode(str(tok.value))
         if tok.type in (TT.WORD, TT.NUMBER, TT.STAR):
             self.consume()
-            word = "*" if tok.type == TT.STAR else tok.text
+            word = tok.text
             # Greedily consume hyphenated and STARRED continuation (no space on either side).
             #
             # ``*`` IS AN ORDINARY CHARACTER IN A VALUE, not a wildcard and not an error. Scryfall
