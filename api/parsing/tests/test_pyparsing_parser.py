@@ -1303,28 +1303,34 @@ def test_a_tilde_inside_a_word_keeps_the_word_whole(parse_query) -> None:
 
 
 @pytest.mark.parametrize(
-    ("bare", "quoted"),
+    ("bare", "equivalent"),
     [
         ("name:jace, re", 'name:"jace," re'),
-        ("jace, re", '"jace," re'),
-        ("(jace, re)", '("jace," re)'),
+        ("jace, re", "jace re"),
+        ("(jace, re)", "(jace re)"),
         ("name:jace,", 'name:"jace,"'),
         ("name:jace,re", 'name:"jace,re"'),
         ("o:draw, flying", 'o:"draw," flying'),
-        ("name:,", 'name:","'),
-        (",", '","'),
-        (",jace", '",jace"'),
+        (",", ""),
+        (",jace", "jace"),
     ],
 )
-def test_a_comma_parses_the_same_bare_as_quoted(parse_query, bare: str, quoted: str) -> None:
-    """A `,` in a value is an ordinary character, so the bare and quoted spellings are one search.
+def test_a_comma_parses_as_its_measured_equivalent(parse_query, bare: str, equivalent: str) -> None:
+    """A `,` follows the rules measured on api.scryfall.com, so each query is one search with its equivalent.
 
     It used to be "Unexpected character" and kill the whole query, which bit names typed from a
-    card ("Jace, Reality Sculptor" -> `jace, re`). Scryfall instead drops a comma after a name word
-    (api.scryfall.com 2026-11-07: `name:jace, re` is 6 cards, `name:"jace," re` is 2); here the
-    comma stays literal, so `jace, re` finds the 2 names that have one.
+    card ("Jace, Reality Sculptor" -> `jace, re`). A comma GLUED to a field value rides on it
+    (`name:jace,` is `name:"jace,"`, `t:goblin,` matches nothing there too); a BARE name word sheds
+    it, and a comma standing alone is skipped like whitespace -- so `jace, re` is `jace re`, the 6
+    cards Scryfall answers (2026-11-07), where the literal `"jace," re` finds only 2.
     """
-    assert parse_query(bare).root == parse_query(quoted).root
+    assert parse_query(bare).root == parse_query(equivalent).root
+
+
+def test_a_comma_standing_alone_is_not_a_field_value(parse_query) -> None:
+    """`name:,` is `name:` -- the comma is skipped like whitespace, which leaves the field no value."""
+    with pytest.raises(ValueError, match="Failed to parse query"):
+        parse_query("name:,")
 
 
 def test_a_comma_inside_a_word_keeps_the_word_whole(parse_query) -> None:
