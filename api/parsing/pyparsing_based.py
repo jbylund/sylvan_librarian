@@ -60,11 +60,6 @@ DEFAULT_OPERATORS = one_of(": > < >= <= = !=")
 EQ_ALIAS_OPERATORS = DEFAULT_OPERATORS | Literal("!").set_parse_action(lambda: "=")
 
 _NUMERIC_LITERAL_RE = re.compile(r"^\d+(\.\d+)?$")
-# A text value with a slash glued in it, in the shape hand_parser.parse_text_value reads one: a word,
-# then any run of `-word` and of slashes with an optional word glued behind them. The lookahead is
-# what makes it a SLASHED value -- without a slash glued to its first run this matches nothing, and
-# the value is read as it always was.
-_SLASHED_VALUE_PATTERN = r"(?=[\w.-]*/)\w[\w.]*(?:-\w[\w.]*|/+(?:\w[\w.]*)?)*"
 # Aliases that are text and nothing else: `cn` / `number` are numeric too, and stay arithmetic.
 _TEXT_ONLY_ALIASES = frozenset(
     alias for field in PARSER_CLASS_TO_FIELD_INFOS[ParserClass.TEXT] for alias in field.search_aliases
@@ -75,6 +70,21 @@ _COMPARISON_OPERATORS = frozenset({">", "<", ">=", "<=", "=", "!=", ":"})
 _FP_UNSAFE_CHARS = frozenset("()\"'/{+*")
 _FP_TERM_START_OPS = frozenset("><=!:")
 _FP_TERM_END_OPS = frozenset("><=!:-")
+
+# Punctuation that is an ordinary value character, at the start of a word and inside one, so a bare
+# value is the same search as its quoted spelling (`name:jace,` is `name:"jace,"`). The hand parser's
+# _WORD_START/_WORD_CONT hold the same characters; test_parser_parity checks that the two agree.
+# Goes inside a regex character class, so it must not contain `]`, `\`, `^` or `-`.
+_VALUE_PUNCT = "~,"
+# A text value with a slash glued in it, in the shape hand_parser.parse_text_value reads one: a word,
+# then any run of `-word` and of slashes with an optional word glued behind them. The lookahead is
+# what makes it a SLASHED value -- without a slash glued to its first run this matches nothing, and
+# the value is read as it always was. A word character here is the hand parser's WORD character,
+# _VALUE_PUNCT included, so `o:1/1,` is one value in both parsers.
+_SLASHED_VALUE_PATTERN = (
+    rf"(?=[\w.{_VALUE_PUNCT}-]*/)[\w{_VALUE_PUNCT}][\w.{_VALUE_PUNCT}]*"
+    rf"(?:-[\w{_VALUE_PUNCT}][\w.{_VALUE_PUNCT}]*|/+(?:[\w{_VALUE_PUNCT}][\w.{_VALUE_PUNCT}]*)?)*"
+)
 
 
 def make_regex_pattern(words: Iterable[str]) -> Regex:
@@ -238,11 +248,15 @@ def create_basic_parsers() -> dict[str, ParserElement]:
     # [^\W\d] is "word char that's not a digit" — i.e. any Unicode letter or underscore
     # (Python 3 `re` treats `\w`/`\W` as Unicode-aware by default for str patterns), so
     # bare words can start with accented letters like "Éowyn" (#649) without also
-    # allowing a leading digit.
-    word = Regex(r"[^\W\d][\w-]*\w|[^\W\d]").set_parse_action(make_word)
+    # allowing a leading digit. _VALUE_PUNCT may start, continue and end a word.
+    word_start = rf"(?:[^\W\d]|[{_VALUE_PUNCT}])"
+    word = Regex(rf"{word_start}[\w{_VALUE_PUNCT}-]*[\w{_VALUE_PUNCT}]|{word_start}").set_parse_action(make_word)
 
     # An exact name keeps the slashes glued behind its word, as a text value does: `!fire//ice`.
-    exact_name_word = Regex(r"(?:[^\W\d][\w-]*\w|[^\W\d])(?:/+(?:\w+(?:-\w+)*)?)*").set_parse_action(make_word)
+    exact_name_word = Regex(
+        rf"(?:{word_start}[\w{_VALUE_PUNCT}-]*[\w{_VALUE_PUNCT}]|{word_start})"
+        rf"(?:/+(?:[\w{_VALUE_PUNCT}]+(?:-[\w{_VALUE_PUNCT}]+)*)?)*"
+    ).set_parse_action(make_word)
 
     literal_number = float_number | integer
     # Signed literals are wired into the right-hand side of a numeric comparison only (see
@@ -250,10 +264,10 @@ def create_basic_parsers() -> dict[str, ParserElement]:
     negative_float = Regex(r"-\d+\.\d*").set_parse_action(lambda t: float(t[0]))
     negative_integer = Regex(r"-\d+\b").set_parse_action(lambda t: int(t[0]))
     signed_literal_number = negative_float | negative_integer | literal_number
-    string_value_word = Regex(r"\w[\w.-]*")
+    string_value_word = Regex(rf"[\w{_VALUE_PUNCT}][\w.{_VALUE_PUNCT}-]*")
     # A text value keeps the slashes glued inside or behind it: `o:1/1` is the cards with "1/1" in
     # their text. It never OPENS with one -- directly after the operator a slash is a regex.
-    text_value_word = Regex(_SLASHED_VALUE_PATTERN + r"|\w[\w.-]*")
+    text_value_word = Regex(_SLASHED_VALUE_PATTERN + rf"|[\w{_VALUE_PUNCT}][\w.{_VALUE_PUNCT}-]*")
 
     return {
         "attrop": attrop,
@@ -436,7 +450,7 @@ def create_all_condition_parsers(basic_parsers: dict, mana_parsers: dict, color_
         | attr_attr_condition
     )
 
-    hyphenated_condition = text_attr_word + Literal(":") + Regex(r"\w[\w-]*")
+    hyphenated_condition = text_attr_word + Literal(":") + Regex(rf"[\w{_VALUE_PUNCT}][\w{_VALUE_PUNCT}-]*")
     hyphenated_condition.set_parse_action(make_binary_operator_node)
 
     return {
@@ -638,7 +652,7 @@ def _get_implicit_and_tokenizer() -> ParserElement:
 
     float_tok = Regex(r"\b\d+\.\d*\b").set_parse_action(lambda t: t[0])
 
-    string_value_tok = Regex(r"\w([\w.-]*[\w.])?").set_parse_action(lambda t: t[0])
+    string_value_tok = Regex(rf"[\w{_VALUE_PUNCT}]([\w.{_VALUE_PUNCT}-]*[\w.{_VALUE_PUNCT}])?").set_parse_action(lambda t: t[0])
 
     curly_mana_symbol = Regex(r"\{[^}]+\}")
     # Mirrors create_mana_parsers' simple_mana_symbol (#954): any letter or digit, so a bare run
@@ -669,7 +683,7 @@ def _get_implicit_and_tokenizer() -> ParserElement:
     # The same for an exact name (`!fire//ice`). The lookbehind keeps this to a `!` that opens a
     # term: glued behind an attribute it is the `=` alias (`cmc!3`), and a slash there is division.
     exact_slashed = Regex(r"(?<![\w)])!").set_parse_action(lambda t: t[0]) + Regex(
-        r"[^\W\d](?:[\w-]*\w)?(?:/+(?:\w+(?:-\w+)*)?)+"
+        rf"(?:[^\W\d]|[{_VALUE_PUNCT}])(?:[\w{_VALUE_PUNCT}-]*[\w{_VALUE_PUNCT}])?(?:/+(?:[\w{_VALUE_PUNCT}]+(?:-[\w{_VALUE_PUNCT}]+)*)?)+"
     ).set_parse_action(lambda t: t[0])
 
     one_token = (
