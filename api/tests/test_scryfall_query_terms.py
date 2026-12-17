@@ -1378,8 +1378,48 @@ class TestKeywordsScryfallHonors:
         assert result.warnings == []
         assert result.query == query
 
-    def test_under_a_comparison_they_are_honored_and_empty_as_before(self):
-        assert scryfall_term_policy("edhrec>=5000 e:khm").query == "cmc<0 e:khm"
+    @pytest.mark.parametrize(
+        "query",
+        [
+            # api.scryfall.com 2026-12-16, anchor `e:khm` = 305
+            "edhrec>=5000 e:khm",  # 224
+            "edhrecrank>=5000 e:khm",  # 224
+            "edhrec_rank>=5000 e:khm",  # 224
+            "edhrec<=10",  # 5
+            "edhrec!=5000 e:khm",  # 295
+            "collector>=390 e:khm",  # 17
+            "collectornumber>=390 e:khm",  # 17
+        ],
+    )
+    def test_under_a_comparison_the_spellings_the_parser_now_has_are_compared(self, query):
+        """#1110 gave the parser these spellings; before they joined _COMPARABLE_KEYWORDS each was `cmc<0`, nothing."""
+        result = scryfall_term_policy(query)
+        assert result.warnings == []
+        assert result.query == query
+        parse_scryfall_query(result.query)
+
+    @pytest.mark.parametrize("keyword", ["edhrec", "collector"])
+    def test_a_negated_comparison_on_them_is_the_silent_tautology(self, keyword):
+        """`-edhrec>=5000 e:khm` and `-collector>=390 e:khm` are each 305, all of Kaldheim, with no warning."""
+        assert scryfall_term_policy(f"-{keyword}>=1 e:khm").query == "-cmc<0 e:khm"
+
+    @pytest.mark.parametrize("keyword", ["edhrec", "edhrecrank", "edhrec_rank", "collector", "collectornumber"])
+    def test_their_negated_equality_is_an_unknown_keyword_minus_included(self, keyword):
+        """`-edhrec:1 e:khm`, `-collector:1 e:khm` and the rest are 305 carrying `Unknown keyword “-<kw>”.`."""
+        result = scryfall_term_policy(f"-{keyword}:1 e:khm")
+        assert result.query == "e:khm"
+        assert result.warnings == [ignored(f"-{keyword}:1", f"Unknown keyword \u201c-{keyword}\u201d.")]
+
+    def test_cn_negated_equality_is_still_honored(self):
+        """`-cn:1 e:khm` is 304: under `:` `cn` is the string collector number, which Scryfall negates."""
+        assert scryfall_term_policy("-cn:1 e:khm").query == "-cn:1 e:khm"
+
+    @pytest.mark.parametrize("term", ["edhrec:1a", "collector:1a"])
+    def test_a_value_led_by_a_number_is_not_an_unknown_keyword(self, term):
+        """`collector:1a e:khm` is a card and `edhrec:1a e:khm` a 404; neither is Scryfall's ignored term."""
+        result = scryfall_term_policy(f"{term} e:khm")
+        assert result.warnings == []
+        assert result.query == f"{term} e:khm"
 
     def test_direct_is_the_opposite_case_scryfall_does_not_know_it(self):
         result = scryfall_term_policy("direct:x e:khm t:god")

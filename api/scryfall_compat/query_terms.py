@@ -285,6 +285,17 @@ _DISPLAY_VALUE_ECHO_LIMIT = 10
 # could carry the error.
 _NEGATED_EQUALITY_UNKNOWN_KEYWORD = frozenset({"pow", "power", "tou", "toughness", "loy", "loyalty", "usd", "eur", "tix", "year"})
 
+# #1110's numeric spellings, which Scryfall compares (_COMPARABLE_KEYWORDS) and whose negated
+# EQUALITY it calls an unknown keyword, minus inside the quotes, as it does the columns above.
+# api.scryfall.com, 2026-12-16, anchor `e:khm` = 305: `-edhrec:1`, `-edhrecrank:1`, `-collector:1`
+# and `-collectornumber:1` are each 305 carrying `Unknown keyword “-<kw>”.`. `-cn:1` is NOT the
+# same: it is honored (304), because under `:` `cn` reads the string collector number.
+#
+# They are NOT in _NEGATED_EQUALITY_UNKNOWN_KEYWORD, because that table's second rule -- a value
+# that is not a number is an unknown keyword under `:` -- is wrong for both: `collector:1a e:khm` is
+# a card and `edhrec:1a e:khm` is a 404, where the rule would drop each with a warning.
+_NUMERIC_ALIAS_KEYWORDS = frozenset({"edhrec", "edhrecrank", "edhrec_rank", "collector", "collectornumber"})
+
 # The mana-value spellings, whose negated equality earns the value sentence instead.
 _MANA_VALUE_KEYWORDS = frozenset({"cmc", "mv", "manavalue"})
 
@@ -451,11 +462,12 @@ _DATE_KEYWORDS = frozenset({"date"})
 #
 # --- WHAT IS DELIBERATELY NOT IN THE SET -------------------------------------------------------
 #
-# `edhrec`, `artists`, `paperprints`, `papersets` and `pt` are numeric columns Scryfall compares
-# (`edhrec>=5000 e:khm t:creature` = 112) and this parser has no spelling for. Under this rule they
-# answer the 404 an unknown keyword answers. That is narrower than Scryfall's count, and putting
-# them in the set would be worse -- a term kept for a keyword the parser cannot lex is a 400. (Under
-# `:`/`=` they are in _SCRYFALL_ONLY_KEYWORDS, and left to fail to parse rather than be dropped.)
+# `artists`, `paperprints`, `papersets` and `pt` are numeric columns Scryfall compares and this
+# parser has no spelling for. Under this rule they answer the 404 an unknown keyword answers. That
+# is narrower than Scryfall's count, and putting them in the set would be worse -- a term kept for a
+# keyword the parser cannot lex is a 400. (Under `:`/`=` they are in _SCRYFALL_ONLY_KEYWORDS, and
+# left to fail to parse rather than be dropped.) A keyword JOINS the set on the commit that gives the
+# parser its spelling: `edhrec` and the `collector` pair did with #1110, below.
 _COMPARABLE_KEYWORDS = frozenset(
     {
         # colour and colour-identity counts
@@ -489,6 +501,12 @@ _COMPARABLE_KEYWORDS = frozenset(
         "cn",
         "number",
         "year",
+        # #1110 made these parser spellings (`edhrec_rank` and `collector_number_int`), and until they
+        # joined this set every comparison on them was answered with nothing. api.scryfall.com,
+        # 2026-12-16, anchor `e:khm` = 305: `edhrec>=5000 e:khm` 224 under all three edhrec
+        # spellings, `edhrec<=10` 5, `edhrec!=5000 e:khm` 295, `collector>=390 e:khm` and
+        # `collectornumber>=390 e:khm` 17 (= `cn>=390 e:khm`).
+        *_NUMERIC_ALIAS_KEYWORDS,
         # ordered enums / dates
         "r",
         "rarity",
@@ -1749,7 +1767,7 @@ def _classify_leaf(term: str) -> tuple[bool, str, str | None]:
     if negated and equality:
         if keyword in _MANA_VALUE_KEYWORDS:
             return False, term, _MANA_VALUE_REASON
-        if keyword in _NEGATED_EQUALITY_UNKNOWN_KEYWORD:
+        if keyword in _NEGATED_EQUALITY_UNKNOWN_KEYWORD or keyword in _NUMERIC_ALIAS_KEYWORDS:
             return False, term, f"Unknown keyword \u201c-{keyword}\u201d."
 
     # A numeric column asked for something that is not a number. With `:`/`=` Scryfall ignores the
