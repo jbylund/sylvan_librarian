@@ -132,6 +132,33 @@ TESTCASES = [
     {"query": "power>-1+2", "expected": "power>-1+2", "id": "cmp_negative_literal_arith_tail"},
     # Arithmetic within comparison (not after comparison RHS): must not insert AND
     {"query": "power*2 - 1 > 0", "expected": "power*2-1>0", "id": "arith_mul_sub_lit"},
+    # `*` is an ordinary character in a word or value, and multiplication only between two numeric
+    # terms -- as a hyphen is. A word's `*` keeps the whitespace around it as the term boundary.
+    # api.scryfall.com 2026-12-16: `ft*`, `*ft*` and `name:ft*` are `ft`'s 1,663, `power*sink` is Power
+    # Sink, `t:creature *ft` is `t:creature ft`'s 910, `ft * ft` is `ft`'s 1,663, `*` is every card.
+    {"query": "ft*", "expected": "ft*", "id": "star_trailing"},
+    {"query": "*ft*", "expected": "*ft*", "id": "star_leading_and_trailing"},
+    {"query": "f*t", "expected": "f*t", "id": "star_inside_word"},
+    {"query": "name:ft*", "expected": "name:ft*", "id": "star_name_value"},
+    {"query": "a:gu*ay", "expected": "a:gu*ay", "id": "star_artist_value"},
+    {"query": "o:ft*", "expected": "o:ft*", "id": "star_oracle_value"},
+    {"query": "t:crea*ture", "expected": "t:crea*ture", "id": "star_type_value"},
+    {"query": "power*sink", "expected": "power*sink", "id": "star_numeric_alias_name_word"},
+    {"query": "ft* t:creature", "expected": "ft* AND t:creature", "id": "star_trailing_then_attr"},
+    {"query": "t:creature *ft", "expected": "t:creature AND *ft", "id": "attr_then_star_leading"},
+    {"query": "ft * ft", "expected": "ft AND * AND ft", "id": "star_alone_between_words"},
+    {"query": "*", "expected": "*", "id": "star_alone"},
+    {"query": "o:ft *", "expected": "o:ft AND *", "id": "attr_then_star_alone"},
+    {"query": "-ft*", "expected": "-ft*", "id": "negated_star_word"},
+    {"query": "ft or *ft", "expected": "ft OR *ft", "id": "or_then_star_leading"},
+    {"query": "*or ft", "expected": "*or AND ft", "id": "star_glued_keyword_is_a_word"},
+    {"query": "ft *2", "expected": "ft AND *2", "id": "word_then_star_number"},
+    {"query": "o:2 *3", "expected": "o:2 AND *3", "id": "text_number_value_then_star_number"},
+    {"query": "cmc*2>4", "expected": "cmc*2>4", "id": "arith_mul_compact"},
+    {"query": "power *2", "expected": "power*2", "id": "arith_mul_space_before"},
+    {"query": "power* 2>4", "expected": "power*2>4", "id": "arith_mul_space_after"},
+    {"query": "power * cmc > 3", "expected": "power*cmc>3", "id": "arith_mul_attr_spaced"},
+    {"query": "cmc>2 *2", "expected": "cmc>2*2", "id": "arith_mul_in_rhs_spaced"},
     # Multi-term arithmetic chains (compact / no spaces): tokenizer absorbs as single tokens
     {
         "query": "power-cmc-1-toughness>loyalty-cmc-1",
