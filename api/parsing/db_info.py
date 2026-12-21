@@ -318,6 +318,29 @@ for col in DB_COLUMNS:
     for ialias in col.search_aliases:
         SEARCH_NAME_TO_DB_NAME[ialias.lower()] = col.db_column_name
 
+# The columns Scryfall COLLATES a bare value against: it deletes every character that is not a letter
+# or a digit before comparing, so `*` in a bare `name:` or `a:` value is not there at all. Measured on
+# api.scryfall.com 2026-12-16: `ft*`, `*ft*` and `name:ft*` answer `ft`'s 1,663, and `a:gu*ay` answers
+# `a:guay`'s 201. A quoted value is not collated (`name:"ft*"` is 404), and neither is any other
+# column (`o:ft*`, `t:crea*ture` and `ft:cro*ft` are 404), so those keep the `*` as a literal.
+_COLLATED_COLUMNS = frozenset({"card_name", "card_artist"})
+# Each collated column by its own name and by every search alias for it (`name`, `artist`, `a`).
+COLLATED_TEXT_ATTRIBUTES: frozenset[str] = _COLLATED_COLUMNS | frozenset(
+    alias for alias, fis in ALIAS_TO_FIELD_INFOS.items() if any(fi.db_column_name in _COLLATED_COLUMNS for fi in fis)
+)
+
+
+def collate_bare_value(attribute: str, value: str) -> str:
+    """Delete what Scryfall's collation deletes from a BARE value of a collated column; only `*` today.
+
+    *attribute* is a search alias or a column name.
+
+    Neither engine path collates -- the SQL is a word-split `LIKE` on `card_name_folded`/`card_artist`
+    and the Rust engine a substring match on the same strings -- so a `*` left in the value would be
+    searched for literally and find nothing. Both parsers call this on unquoted values only.
+    """
+    return value.replace("*", "") if attribute.lower() in COLLATED_TEXT_ATTRIBUTES else value
+
 
 CARD_SUPERTYPES = {
     "Basic",

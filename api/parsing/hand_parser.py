@@ -14,7 +14,7 @@ from enum import Enum, auto
 
 from api.parsing.card_query_nodes import CardAttributeNode, CardBinaryOperatorNode, ExactNameNode
 from api.parsing.colors import COLOR_ALIAS_TO_CODES
-from api.parsing.db_info import ALIAS_TO_FIELD_INFOS, ParserClass
+from api.parsing.db_info import ALIAS_TO_FIELD_INFOS, ParserClass, collate_bare_value
 from api.parsing.mana_symbols import first_invalid_mana_symbol
 from api.parsing.nodes import (
     AndNode,
@@ -352,7 +352,9 @@ class ParseError(ValueError):
     """Raised when the parser encounters unexpected token structure."""
 
 
-def _name_node(value: str) -> CardBinaryOperatorNode:
+def _name_node(value: str, *, quoted: bool = False) -> CardBinaryOperatorNode:
+    # A bare name word is collated (collate_bare_value: `ft*` is `ft`); a quoted one is matched as typed.
+    value = value if quoted else collate_bare_value("name", value)
     return CardBinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode(value))
 
 
@@ -425,6 +427,10 @@ class Parser:
         tok = self.peek()
         if tok.type in (TT.EOF, TT.RPAREN):
             return False
+        if tok.type == TT.STAR:
+            # As a `-` is: with a space before it, a new term -- a name word that opens with `*` (see
+            # parse_primary). A spaced `*` that IS arithmetic (`power * 2`) was consumed by the term before.
+            return tok.space_before
         if tok.type == TT.WORD:
             return tok.value.upper() != "OR"  # AND is consumed inline; OR ends the and_expr
         if tok.type == TT.MINUS:
@@ -462,7 +468,7 @@ class Parser:
             return self.parse_exact_name()
         if tok.type == TT.QUOTED:
             self.consume()
-            return _name_node(str(tok.value))
+            return _name_node(str(tok.value), quoted=True)
         if tok.type == TT.WORD:
             self.consume()
             return self.parse_word_primary(str(tok.value))
@@ -472,6 +478,13 @@ class Parser:
             # bare mana outside attribute context — treat as implicit name
             self.consume()
             return _name_node(str(tok.value))
+        if tok.type == TT.STAR:
+            # A term that OPENS with `*` is a name word whose first character collates away: `*ft*`
+            # answers `ft`'s 1,663 on api.scryfall.com, `t:creature *ft` answers `t:creature ft`'s 910, and
+            # a `*` standing alone is a name word with nothing left in it (`*` is all 34,066 cards).
+            # Reached only where no multiplication has a left operand (2026-12-16).
+            self.consume()
+            return self.parse_hyphenated_name(self._glue_stars("*"))
         msg = f"Unexpected {tok.value!r} at position {tok.pos}"
         raise ParseError(msg)
 
@@ -535,8 +548,8 @@ class Parser:
                 if self.pos == start:
                     # The operator has no numeric term after it, so nothing was consumed and this is not
                     # arithmetic: `power-sink` is the hyphenated name word `some-word` is. Returning the
-                    # bare attribute left the `-` unconsumed and failed the parse.
-                    return self.parse_hyphenated_name(word)
+                    # bare attribute left the `-` unconsumed and failed the parse. `power*sink` likewise.
+                    return self.parse_hyphenated_name(self._glue_stars(word))
                 lhs = self._spaced_arith_tail(lhs)
                 if self.peek().type == TT.OP:
                     op = self.consume().value
@@ -559,10 +572,47 @@ class Parser:
             return CardBinaryOperatorNode(CardAttributeNode(wl, pc), op, self.parse_value_for_class(pc, wl))
         if pc is not None:
             # alias recognised but no operator → might still be a hyphenated bare word (e.g. "a-b-c")
-            return self.parse_hyphenated_name(word)
+            return self.parse_hyphenated_name(self._glue_stars(word))
 
         # ── unknown alias → implicit name, possibly hyphenated ──
-        return self.parse_hyphenated_name(word)
+        return self.parse_hyphenated_name(self._glue_stars(word))
+
+    def _glue_stars(self, word: str) -> str:
+        """Read the `*` glued into a bare word or value as characters of it; return *word* extended.
+
+        `*` IS AN ORDINARY CHARACTER IN A VALUE, not a wildcard and not an error. A bare name or artist
+        value is collated on Scryfall, so the `*` is deleted there (collate_bare_value): `ft*`,
+        `name:f*t` and `godzilla*` answer what `ft`, `name:ft` and `godzilla` do. Any other column
+        keeps it, and `o:ft*` finds nothing. A star is a word character only where no arithmetic is
+        being read, exactly as a hyphen is: behind a numeric alias this is reached only once
+        _arith_tail has found no numeric term behind the `*`, so `power*sink` is a name word and
+        `cmc*2>4` is arithmetic.
+
+        The `*`s glued directly behind *word* (just read), and the word or number glued behind each,
+        are consumed into it. Further along the same unspaced run each word or number with `*`s glued
+        behind it is folded into one WORD token, so the hyphenated-continuation loops read `a-b*c` as
+        they read `a-bc`. A `*` directly behind a hyphen is not a piece of anything, as a quote is not.
+        """
+        while not self.peek().space_before:
+            nxt = self.peek()
+            if nxt.type == TT.STAR or (word.endswith("*") and nxt.type in (TT.WORD, TT.NUMBER)):
+                word += self.consume().text
+            else:
+                break
+        i = self.pos
+        while self.tokens[i].type in (TT.WORD, TT.NUMBER, TT.MINUS, TT.SLASH) and not self.tokens[i].space_before:
+            j = i + 1
+            if self.tokens[i].type in (TT.WORD, TT.NUMBER):
+                text = self.tokens[i].text
+                while not self.tokens[j].space_before and (
+                    self.tokens[j].type == TT.STAR or (text.endswith("*") and self.tokens[j].type in (TT.WORD, TT.NUMBER))
+                ):
+                    text += self.tokens[j].text
+                    j += 1
+                if j > i + 1:
+                    self.tokens[i:j] = [Token(TT.WORD, text, self.tokens[i].pos, self.tokens[i].space_before)]
+            i += 1
+        return word
 
     def parse_number_primary(self) -> QueryNode:
         """Parse a bare numeric literal, optionally followed by an arithmetic tail and comparison."""
@@ -684,7 +734,10 @@ class Parser:
     def parse_value_for_class(self, pc: ParserClass, attr: str) -> QueryNode:
         """Route to the correct value parser based on the attribute's parser class."""
         if pc == ParserClass.TEXT:
-            return self.parse_text_value(attr)
+            bare = self.peek().type != TT.QUOTED
+            value = self.parse_text_value(attr)
+            # A bare name or artist value is collated (collate_bare_value); a quoted one is not.
+            return StringValueNode(collate_bare_value(attr, value.value)) if bare and isinstance(value, StringValueNode) else value
         if pc == ParserClass.NUMERIC:
             return self.parse_num_expr_value()
         if pc == ParserClass.COLOR:
@@ -700,8 +753,22 @@ class Parser:
         msg = f"Unknown parser class {pc!r}"
         raise ParseError(msg)
 
+    def _fold_value_stars(self) -> None:
+        """Fold the `*`s of the bare value about to be read into its WORD tokens (see _glue_stars).
+
+        A value may open with one (`o:*ft`), which a name word reaches through parse_primary instead.
+        """
+        start = self.pos
+        first = self.consume()
+        text = self._glue_stars(first.text)
+        if self.pos > start + 1 or first.type == TT.STAR:
+            self.tokens[start : self.pos] = [Token(TT.WORD, text, first.pos, first.space_before)]
+        self.pos = start
+
     def parse_text_value(self, attr: str) -> QueryNode:
         """Parse a text value: quoted string, regex, or bare word (with hyphenated continuation)."""
+        if self.peek().type in (TT.WORD, TT.NUMBER, TT.STAR):
+            self._fold_value_stars()
         tok = self.peek()
         if tok.type == TT.QUOTED:
             self.consume()
