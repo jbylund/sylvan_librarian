@@ -1,8 +1,7 @@
 """Data-management handlers, mounted as a child resource rather than sharing the public namespace.
 
-These import, backfill and re-tag the card corpus. They are not part of the API a visitor uses, and
-nothing calls them over HTTP — `APIResource.__init__` calls two of them in-process at startup, and the
-rest are operator actions.
+These routes import, backfill and re-tag the card corpus and expose search telemetry to operators.
+`APIResource.__init__` also applies migrations and imports card data in-process at startup.
 
 They live here because registration used to have no way to say "not part of the public API": every
 public method became a route, and the only lever was a leading underscore, which also lies about a
@@ -38,11 +37,12 @@ from typing import TYPE_CHECKING, Any
 # it and build_route_table resolves those annotations to real types at mount. Under TYPE_CHECKING the
 # name is absent at runtime and resolution raises UnresolvableAnnotationError — by design, rather than
 # silently losing coercion. Same reason api_resource keeps Sequence at runtime.
-import falcon  # noqa: TC002
+import falcon
 import psycopg
 import requests
-from cachebox import TTLCache
 
+from api.admin_job_log import log_admin_job, read_admin_jobs, run_admin_job
+from api.admin_search_stats import read_search_stats
 from api.card_processing import preprocess_card
 from api.db.bulk_upsert import bulk_upsert as _bulk_upsert
 from api.scryfall_bulk_data_fetcher import BulkDataKey, ScryfallBulkDataFetcher
@@ -50,9 +50,8 @@ from api.settings import settings
 from api.tag_import import import_art_tags as _import_art_tags
 from api.tag_import import import_oracle_tags as _import_oracle_tags
 from api.utils import db_utils, jsonlib, multiprocessing_utils
-from api.utils.caching import cached
 from api.utils.http_utils import make_user_agent
-from api.utils.page_rendering import serve_static_file
+from api.utils.page_rendering import serve_admin_page
 from api.utils.routing import route
 
 if TYPE_CHECKING:
@@ -79,6 +78,8 @@ NOT_FOUND = 404
 MIN_IMPORT_INTERVAL = 300
 
 IMPORT_LOCK_TIMEOUT = 2
+MAX_SEARCH_STATS_LIMIT = 100
+MAX_SEARCH_STATS_HOURS = 24
 
 
 # Cards per bulk_upsert call during an import. The whole batch becomes ONE bind parameter: a JSON
@@ -173,9 +174,7 @@ def _build_boolean_is_tags_sql(tags: dict[str, str]) -> str:
     ``hashtext(scryfall_id)`` falls in that slice are touched.
     """
     managed = ", ".join(f"'{tag}'" for tag in tags)
-    object_entries = ",\n            ".join(
-        f"'{tag}', CASE WHEN ({expr}) THEN true END" for tag, expr in tags.items()
-    )
+    object_entries = ",\n            ".join(f"'{tag}', CASE WHEN ({expr}) THEN true END" for tag, expr in tags.items())
     return f"""
 WITH proposed AS (
     SELECT
@@ -196,6 +195,7 @@ WHERE
     cards.scryfall_id = proposed.scryfall_id AND
     cards.card_is_tags IS DISTINCT FROM proposed.proposed_is_tags
 """
+
 
 CUSTOM_IS_TAGS = [
     "historic",  # artifact, legendary, saga
@@ -289,7 +289,27 @@ class AdminResource:
         self._session.headers.update({"User-Agent": make_user_agent()})
         self._bulk_data_fetcher = ScryfallBulkDataFetcher()
 
+    @route(paths=("",))
+    def dashboard(self, *, falcon_response: falcon.Response, **_: object) -> None:
+        """Serve the admin dashboard."""
+        serve_admin_page(filename="admin.html", active_view="observability", falcon_response=falcon_response)
+
     @route()
+    def maintenance_jobs(self, **_: object) -> dict[str, dict[str, str | None]]:
+        """Read the latest outcome and most recent success for each maintenance job."""
+        return read_admin_jobs(self.app_context.reader_pool)
+
+    @route()
+    def search_stats(self, *, limit: int = 25, hours: int = 24, client: str | None = None, **_: object) -> dict[str, Any]:
+        """Read recent search telemetry for the selected window or client."""
+        if not 1 <= limit <= MAX_SEARCH_STATS_LIMIT or not 1 <= hours <= MAX_SEARCH_STATS_HOURS:
+            raise falcon.HTTPBadRequest(
+                description=f"Use a limit of 1 to {MAX_SEARCH_STATS_LIMIT} and a window of 1 to {MAX_SEARCH_STATS_HOURS} hours.",
+            )
+        if client is not None and re.fullmatch(r"[0-9a-f]{24}", client) is None:
+            raise falcon.HTTPBadRequest(description="Invalid search client fingerprint.")
+        return read_search_stats(self.app_context.reader_pool, limit=limit, hours=hours, client=client)
+
     def setup_schema(self, *_: object, **__: object) -> None:
         """Set up the database schema and apply migrations as needed."""
         if self.admin_context.schema_setup_event.is_set():
@@ -364,11 +384,11 @@ class AdminResource:
         logger.info("Last import was %d seconds ago, %s", time_since_import, retval)
         return retval
 
-    def _run_import_under_lock(self) -> None:
+    def _run_import_under_lock(self) -> dict[str, Any]:
         """Run the import flow; caller must hold the import lock."""
         if self._import_recent():
             logger.info("Import recent slowpath...")
-            return
+            return {"status": "skipped", "message": "Card data was imported recently."}
         self.setup_schema()
 
         before = time.monotonic()
@@ -394,10 +414,10 @@ class AdminResource:
             # running the backfill ahead of the tag import scored every card as on-style on a
             # first boot, and nothing rescored until the next import. Oracle tags feed search
             # rather than scoring, so their position relative to the backfill does not matter.
-            _import_art_tags(self.app_context.writer_pool, self._bulk_data_fetcher)
+            self.import_art_tags()
             self.backfill_prefer_scores()
             self.backfill_cubecobra_scores()
-            _import_oracle_tags(self.app_context.writer_pool, self._bulk_data_fetcher)
+            self.import_oracle_tags()
             self.app_context.reload_engine(force=True)
             self._clear_caches()
             self.app_context.last_import_time.value = time.time()
@@ -405,23 +425,33 @@ class AdminResource:
             # Every step above logs its own duration; this closes the sequence with the wall
             # clock the operator actually waited, upsert through engine reload.
             logger.info("Import complete in %.2f seconds", time.monotonic() - before)
-            return
+            return result
         logger.error("Failed to import data: %s", result["message"])
-        return
+        return result
 
-    @cached(
-        cache=TTLCache(maxsize=1, global_ttl=MIN_IMPORT_INTERVAL),
-    )
-    @route()
-    def import_data(self, **_: object) -> None:
+    @route(paths=("import_data",), methods=("POST",))
+    def request_import_data(self, **_: object) -> dict[str, Any]:
         """Import data from Scryfall and insert into the database."""
+        return self.import_data()
+
+    def import_data(self, *, record_skips: bool = True) -> dict[str, Any]:
+        """Run the card import and record its outcome."""
+        return run_admin_job(
+            self.app_context.writer_pool,
+            "import_data",
+            self._import_data_if_due,
+            record_skips=record_skips,
+        )
+
+    def _import_data_if_due(self) -> dict[str, Any]:
+        """Check freshness and run the import under the shared lock."""
         before = time.monotonic()
         if self._import_recent():
             after = time.monotonic()
             total_time = after - before
             logger.info("Import recent fastpath took %.2f seconds in pid %d", total_time, os.getpid())
             # check without taking the lock so the majority of the time we never take the lock
-            return None
+            return {"status": "skipped", "message": "Card data was imported recently."}
 
         logger.info("Hitting slowpath in pid %d", os.getpid())
 
@@ -435,7 +465,7 @@ class AdminResource:
                     IMPORT_LOCK_TIMEOUT,
                     os.getpid(),
                 )
-                return None
+                return {"status": "skipped", "message": "A card import is already running."}
             # acquire with no timeout...
             import_lock.acquire()
         try:
@@ -452,10 +482,10 @@ class AdminResource:
             falcon_response (falcon.Response): The Falcon response to write to.
 
         """
-        serve_static_file(filename="prefer_score_tuner.html", falcon_response=falcon_response)
-        falcon_response.content_type = "text/html"
+        serve_admin_page(filename="prefer_score_tuner.html", active_view="prefer-score-tuner", falcon_response=falcon_response)
 
-    @route()
+    @route(methods=("POST",))
+    @log_admin_job
     def backfill_prefer_scores(self, **_: object) -> dict[str, Any]:
         """Backfill prefer_score and prefer_score_components for all cards.
 
@@ -598,7 +628,8 @@ class AdminResource:
 
         return total_updated
 
-    @route()
+    @route(methods=("POST",))
+    @log_admin_job
     def backfill_cubecobra_scores(self, **_: object) -> dict[str, Any]:
         """Backfill cubecobra_score for all cards.
 
@@ -658,7 +689,8 @@ class AdminResource:
             **stats,
         }
 
-    @route()
+    @route(methods=("POST",))
+    @log_admin_job
     def ingest_cubecobra(self, **_: object) -> dict[str, Any]:
         """Fetch card data from CubeCobra and store it in magic.cards.
 
@@ -920,17 +952,20 @@ class AdminResource:
         logger.info("Discovered %d unique is: tags from Scryfall syntax", len(unique_is_tags))
         return unique_is_tags
 
-    @route()
+    @route(methods=("POST",))
+    @log_admin_job
     def import_oracle_tags(self, **_: object) -> dict[str, Any]:
         """Import oracle tags from Scryfall bulk data into oracle_tags, oracle_tag_relationships, and card_oracle_tags."""
         return _import_oracle_tags(self.app_context.writer_pool, self._bulk_data_fetcher)
 
-    @route()
+    @route(methods=("POST",))
+    @log_admin_job
     def import_art_tags(self, **_: object) -> dict[str, Any]:
         """Import art tags from Scryfall bulk data into art_tags, art_tag_relationships, and card_art_tags."""
         return _import_art_tags(self.app_context.writer_pool, self._bulk_data_fetcher)
 
-    @route()
+    @route(methods=("POST",))
+    @log_admin_job
     def import_all_is_tags(self, **_: object) -> dict[str, Any]:
         """Discover and import all is: tags from Scryfall syntax documentation.
 
@@ -1012,7 +1047,8 @@ class AdminResource:
 
         return result
 
-    @route()
+    @route(methods=("POST",))
+    @log_admin_job
     def import_card_by_name(
         self,
         *,
@@ -1053,9 +1089,10 @@ class AdminResource:
             }
 
         # Use import_cards_by_search with exact name query
-        return self.import_cards_by_search(search_query=f'!"{card_name}"')
+        return self._import_cards_by_search(search_query=f'!"{card_name}"')
 
-    @route()
+    @route(methods=("POST",))
+    @log_admin_job
     def import_cards_by_search(
         self,
         *,
@@ -1073,6 +1110,9 @@ class AdminResource:
             Dict[str, Any]: Result summary with import status and card info.
 
         """
+        return self._import_cards_by_search(search_query=search_query)
+
+    def _import_cards_by_search(self, *, search_query: str) -> dict[str, Any]:
         if not search_query:
             msg = "search_query parameter is required"
             raise ValueError(msg)

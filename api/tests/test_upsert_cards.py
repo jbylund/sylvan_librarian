@@ -402,6 +402,27 @@ class TestRunImportUnderLockStreaming:
         args, _ = mock_staging.call_args
         assert args[0] is sentinel
 
+    def test_startup_records_completed_jobs_once(self) -> None:
+        app_context = mock_app_context(last_import_time=multiprocessing.Value("d", 0.0, lock=True))
+        with (
+            patch.object(AdminResource, "setup_schema"),
+            patch("api.scryfall_bulk_data_fetcher.ScryfallBulkDataFetcher.stream_data_for_key", return_value=iter(())),
+            patch.object(AdminResource, "_upsert_cards", return_value={"status": "success", "cards_loaded": 1}),
+            patch("api.admin_resource._import_art_tags", return_value={"cards_updated": 0}),
+            patch("api.admin_resource._import_oracle_tags", return_value={"cards_updated": 0}),
+            patch.object(app_context, "reload_engine"),
+            patch("api.admin_job_log.record_admin_job") as record_job,
+        ):
+            APIResource(app_context=app_context)
+            APIResource(app_context=app_context)
+        assert [record.args[1:] for record in record_job.call_args_list] == [
+            ("import_art_tags", "succeeded"),
+            ("backfill_prefer_scores", "succeeded"),
+            ("backfill_cubecobra_scores", "succeeded"),
+            ("import_oracle_tags", "succeeded"),
+            ("import_data", "succeeded"),
+        ]
+
 
 # ---------------------------------------------------------------------------
 # bulk_upsert deduplication tests

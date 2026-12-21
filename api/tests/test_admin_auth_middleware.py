@@ -14,7 +14,7 @@ import falcon.testing
 import pytest
 
 from api.admin_resource import ADMIN_MOUNT_PREFIX
-from api.middlewares.admin_auth_middleware import AdminAuthMiddleware, _is_admin_path, _supplied_password
+from api.middlewares.admin_auth_middleware import AdminAuthMiddleware, _supplied_password, is_admin_path
 from api.settings import settings
 
 TEST_PASSWORD = "correct-horse-battery-staple"
@@ -59,7 +59,7 @@ class TestIsAdminPath:
         ],
     )
     def test_matches_the_mount_and_its_children(self, path: str) -> None:
-        assert _is_admin_path(path)
+        assert is_admin_path(path)
 
     @pytest.mark.parametrize(
         argnames=["path"],
@@ -72,7 +72,7 @@ class TestIsAdminPath:
         ],
     )
     def test_does_not_match_lookalikes(self, path: str) -> None:
-        assert not _is_admin_path(path)
+        assert not is_admin_path(path)
 
 
 class TestSuppliedPassword:
@@ -117,9 +117,7 @@ class TestAdminAuthMiddleware:
         )
         assert result.status == falcon.HTTP_401
 
-    def test_accepts_correct_password_regardless_of_username(
-        self, client: falcon.testing.TestClient, admin_password: str
-    ) -> None:
+    def test_accepts_correct_password_regardless_of_username(self, client: falcon.testing.TestClient, admin_password: str) -> None:
         result = client.simulate_get(
             f"/{ADMIN_MOUNT_PREFIX}/setup_schema",
             headers={"Authorization": _basic_auth_header("whoever", admin_password)},
@@ -127,13 +125,11 @@ class TestAdminAuthMiddleware:
         assert result.status == falcon.HTTP_200
         assert result.json == {"ok": True, "path": f"/{ADMIN_MOUNT_PREFIX}/setup_schema"}
 
-    def test_gates_every_http_method_not_just_get(
-        self, client: falcon.testing.TestClient, admin_password: str
-    ) -> None:
+    def test_gates_every_http_method_not_just_get(self, client: falcon.testing.TestClient, admin_password: str) -> None:
         assert client.simulate_post(f"/{ADMIN_MOUNT_PREFIX}/import_data").status == falcon.HTTP_401
         result = client.simulate_post(
             f"/{ADMIN_MOUNT_PREFIX}/import_data",
-            headers={"Authorization": _basic_auth_header("whoever", admin_password)},
+            headers={"Authorization": _basic_auth_header("whoever", admin_password), "X-Admin-Action": "1"},
         )
         assert result.status == falcon.HTTP_200
 

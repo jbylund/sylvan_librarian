@@ -14,6 +14,9 @@ import pytest
 
 from api.admin_resource import ADMIN_MOUNT_PREFIX, AdminResource
 from api.api_resource import APIResource
+from api.middlewares.admin_auth_middleware import AdminAuthMiddleware, is_admin_path
+from api.middlewares.cors_middleware import CORSMiddleware
+from api.settings import settings
 from api.tests.support import mock_app_context
 
 # The complete public surface, as a literal. A route appearing or disappearing here is a deliberate
@@ -41,6 +44,7 @@ EXPECTED_PUBLIC_ROUTES = {
 
 # Handlers that must only ever be reachable behind the mount.
 EXPECTED_ADMIN_ROUTES = {
+    "",
     "backfill_cubecobra_scores",
     "backfill_prefer_scores",
     "discover_is_tags_from_syntax",
@@ -51,9 +55,11 @@ EXPECTED_ADMIN_ROUTES = {
     "import_data",
     "import_oracle_tags",
     "ingest_cubecobra",
+    "maintenance_jobs",
     "prefer_score_tuner",
-    "setup_schema",
+    "search_stats",
 }
+READ_ONLY_ADMIN_ROUTES = {"", "discover_is_tags_from_syntax", "maintenance_jobs", "prefer_score_tuner", "search_stats"}
 
 
 @pytest.fixture(name="resource")
@@ -72,21 +78,27 @@ class TestRouteTable:
     """What is registered, and where."""
 
     def test_public_surface_is_exactly_as_expected(self, resource: APIResource) -> None:
-        public = {path for path in resource.routes if not path.startswith(f"{ADMIN_MOUNT_PREFIX}/")}
+        public = {path for path in resource.routes if not is_admin_path(path)}
         assert public == EXPECTED_PUBLIC_ROUTES
 
     def test_admin_handlers_are_only_behind_the_mount(self, resource: APIResource) -> None:
-        behind = {
-            path.removeprefix(f"{ADMIN_MOUNT_PREFIX}/") for path in resource.routes if path.startswith(f"{ADMIN_MOUNT_PREFIX}/")
-        }
+        behind = {path.partition("/")[2] for path in resource.routes if is_admin_path(path)}
         assert behind == EXPECTED_ADMIN_ROUTES
+        assert ADMIN_MOUNT_PREFIX not in resource._not_found_routes
         assert not EXPECTED_ADMIN_ROUTES & EXPECTED_PUBLIC_ROUTES
+
+    def test_admin_methods_match_the_route_class(self, resource: APIResource) -> None:
+        for name in EXPECTED_ADMIN_ROUTES:
+            path = f"{ADMIN_MOUNT_PREFIX}/{name}".rstrip("/")
+            allowed = {"GET", "HEAD"} if name in READ_ONLY_ADMIN_ROUTES else {"POST"}
+            assert resource.routes[path].spec.methods == allowed
+        assert f"{ADMIN_MOUNT_PREFIX}/setup_schema" not in resource.routes
 
     def test_every_admin_route_is_bound_to_the_child(self, resource: APIResource) -> None:
         # A handler left on the parent would be registered under the prefix but still reachable
         # unprefixed, which is the shape of the bug this replaced.
         for path, entry in resource.routes.items():
-            if path.startswith(f"{ADMIN_MOUNT_PREFIX}/"):
+            if is_admin_path(path):
                 assert entry.action.__wrapped__.__self__ is resource.admin
 
 
@@ -103,7 +115,7 @@ class TestDelisting:
         # Set once at the mount rather than on each handler, so forgetting it is a property of the
         # single call site instead of a hole in one route.
         for path, entry in resource.routes.items():
-            assert entry.spec.advertise is not path.startswith(f"{ADMIN_MOUNT_PREFIX}/")
+            assert entry.spec.advertise is not is_admin_path(path)
 
 
 class TestDispatch:
@@ -116,7 +128,7 @@ class TestDispatch:
 
     @pytest.mark.parametrize(
         argnames=["name"],
-        argvalues=[(name,) for name in sorted(EXPECTED_ADMIN_ROUTES)],
+        argvalues=[(name,) for name in sorted(EXPECTED_ADMIN_ROUTES - {""})],
     )
     def test_admin_handler_is_not_reachable_unprefixed(self, resource: APIResource, name: str) -> None:
         assert self._client(resource).simulate_get(f"/{name}").status == falcon.HTTP_404
@@ -130,8 +142,31 @@ class TestDispatch:
         assert under_mount.status == elsewhere.status == falcon.HTTP_404
         assert under_mount.text == elsewhere.text
 
-    def test_bare_mount_prefix_is_a_404(self, resource: APIResource) -> None:
-        assert self._client(resource).simulate_get(f"/{ADMIN_MOUNT_PREFIX}/").status == falcon.HTTP_404
+    def test_dashboard_and_mutations_require_auth_and_browser_request_guard(
+        self,
+        resource: APIResource,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(settings, "admin_password", "test")
+        app = falcon.App(middleware=[AdminAuthMiddleware(), CORSMiddleware()])
+        app.add_sink(resource._handle, prefix="/")
+        client = falcon.testing.TestClient(app)
+        mount = f"/{ADMIN_MOUNT_PREFIX}"
+        auth = {"Authorization": "Basic dXNlcjp0ZXN0"}  # user:test
+        assert client.simulate_get(mount).status == falcon.HTTP_401
+        dashboard = client.simulate_get(mount, headers=auth)
+        assert dashboard.status == falcon.HTTP_200
+        assert "text/html" in dashboard.headers["Content-Type"]
+        assert dashboard.headers["Cache-Control"] == "no-store"
+        assert "Access-Control-Allow-Origin" not in dashboard.headers
+        for name in EXPECTED_ADMIN_ROUTES - READ_ONLY_ADMIN_ROUTES:
+            path = f"{mount}/{name}"
+            assert client.simulate_get(path, headers=auth).status == falcon.HTTP_405
+            assert client.simulate_head(path, headers=auth).status == falcon.HTTP_405
+            assert client.simulate_post(path, headers=auth).status == falcon.HTTP_403
+        authorized = client.simulate_post(f"{mount}/import_data", headers={**auth, "X-Admin-Action": "1"})
+        assert authorized.status == falcon.HTTP_200
+        assert authorized.json["status"] == "skipped"
 
     def test_public_routes_still_answer(self, resource: APIResource) -> None:
         client = self._client(resource)

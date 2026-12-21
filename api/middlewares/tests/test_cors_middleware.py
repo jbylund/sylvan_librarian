@@ -1,7 +1,6 @@
 """Tests for CORS middleware.
 
-Public API contract: every response must carry Access-Control-Allow-Origin: * (Scryfall-compatible).
-Do not narrow origins without an explicit, documented contract change.
+Public API responses carry Access-Control-Allow-Origin: * for Scryfall compatibility.
 """
 
 from __future__ import annotations
@@ -15,6 +14,7 @@ class TestCORSMiddleware:
     def test_process_response_sets_wildcard_origin(self) -> None:
         middleware = CORSMiddleware()
         req = MagicMock()
+        req.path = "/search"
         req.get_header.return_value = "https://example.com"
         resp = MagicMock()
 
@@ -25,6 +25,7 @@ class TestCORSMiddleware:
     def test_process_response_no_origin_header(self) -> None:
         middleware = CORSMiddleware()
         req = MagicMock()
+        req.path = "/search"
         req.get_header.return_value = None
         resp = MagicMock()
 

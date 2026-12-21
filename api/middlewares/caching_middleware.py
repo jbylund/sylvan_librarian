@@ -146,6 +146,8 @@ class CachingMiddleware:
         if req.method not in CACHEABLE_METHODS:
             return
 
+        if "no-store" in (resp.get_header("Cache-Control") or ""):
+            return
         cache_key = self._cache_key(req)
         req.context["cache_key"] = cache_key  # reused by process_response — one serialization per request
         cached: CachedResponse | None = self.cache.get(cache_key)

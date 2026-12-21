@@ -7,7 +7,25 @@ import queue
 import threading
 from unittest.mock import MagicMock
 
+import pytest
+
 from api.middlewares.query_log_middleware import QueryLogMiddleware
+from api.settings import settings
+
+# Each case is compared against a request from this peer with no X-Real-IP header.
+_BASELINE_PEER = "203.0.113.1"
+
+_FINGERPRINT_TESTCASES = {
+    "same_peer_no_header_matches": {"remote_addr": _BASELINE_PEER, "real_ip": "", "matches_baseline": True},
+    "invalid_header_is_ignored": {"remote_addr": _BASELINE_PEER, "real_ip": "not-an-ip", "matches_baseline": True},
+    "header_whitespace_is_ignored": {"remote_addr": _BASELINE_PEER, "real_ip": "  ", "matches_baseline": True},
+    "valid_header_splits_one_peer": {"remote_addr": _BASELINE_PEER, "real_ip": "198.51.100.7", "matches_baseline": False},
+    "forged_header_cannot_reach_another_peer": {
+        "remote_addr": "192.0.2.10",
+        "real_ip": _BASELINE_PEER,
+        "matches_baseline": False,
+    },
+}
 
 
 def _make_middleware() -> QueryLogMiddleware:
@@ -22,6 +40,8 @@ def _make_middleware() -> QueryLogMiddleware:
 def _make_req(path: str = "/search", params: dict | None = None, start_time: float | None = None) -> MagicMock:
     req = MagicMock()
     req.path = path
+    req.remote_addr = "192.0.2.10"
+    req.user_agent = "test agent"
     req.params = params or {"q": "lightning bolt"}
     req.context = {"_start_time": start_time} if start_time is not None else {}
     return req
@@ -31,6 +51,7 @@ def _make_resp(media: object = None, status: str = "200 OK") -> MagicMock:
     resp = MagicMock()
     resp.media = media if media is not None else {"cards": [], "total_cards": 0}
     resp.status = status
+    resp.status_code = int(status.split(maxsplit=1)[0])
     return resp
 
 
@@ -45,12 +66,46 @@ class TestQueryLogMiddlewareProcessResponse:
         mw.process_response(_make_req(path="/search/"), _make_resp(), None, True)
         assert not mw._queue.empty()
 
-    def test_non_dict_media_logs_warning_and_does_not_enqueue(self, caplog: object) -> None:
+    def test_non_dict_error_media_is_still_logged(self) -> None:
         mw = _make_middleware()
-        with caplog.at_level(logging.WARNING, logger="api.middlewares.query_log_middleware"):
-            mw.process_response(_make_req(), _make_resp(media="not a dict"), None, True)
-        assert mw._queue.empty()
-        assert "unexpected response media type" in caplog.text
+        mw.process_response(_make_req(), _make_resp(media="not a dict", status="503 Service Unavailable"), None, True)
+        entry = mw._queue.get_nowait()
+        assert entry["status_code"] == 503
+        assert entry["had_error"] is True
+        assert entry["result_count"] is None
+
+    @pytest.mark.parametrize(
+        argnames=sorted(next(iter(_FINGERPRINT_TESTCASES.values()))),
+        argvalues=[[v for _, v in sorted(_FINGERPRINT_TESTCASES[name].items())] for name in sorted(_FINGERPRINT_TESTCASES)],
+        ids=sorted(_FINGERPRINT_TESTCASES),
+    )
+    def test_client_fingerprint_relative_to_baseline(
+        self, monkeypatch, remote_addr: str, real_ip: str, matches_baseline: bool
+    ) -> None:
+        monkeypatch.setattr(settings, "admin_password", "test")
+        mw = _make_middleware()
+        baseline = _make_req(params={"query": "dragon"})
+        baseline.remote_addr = _BASELINE_PEER
+        baseline.get_header.return_value = ""
+        other = _make_req()
+        other.remote_addr = remote_addr
+        other.get_header.return_value = real_ip
+        mw.process_response(baseline, _make_resp(), None, True)
+        mw.process_response(other, _make_resp(), None, True)
+        baseline_entry = mw._queue.get_nowait()
+        fingerprint = baseline_entry["client_fingerprint"]
+        assert len(fingerprint) == 24
+        assert baseline_entry["q"] == "dragon"
+        assert (mw._queue.get_nowait()["client_fingerprint"] == fingerprint) is matches_baseline
+
+    def test_invalid_peer_address_yields_no_fingerprint(self, monkeypatch) -> None:
+        monkeypatch.setattr(settings, "admin_password", "test")
+        mw = _make_middleware()
+        req = _make_req()
+        req.remote_addr = "not-an-ip"
+        req.get_header.return_value = "198.51.100.7"
+        mw.process_response(req, _make_resp(), None, True)
+        assert mw._queue.get_nowait()["client_fingerprint"] is None
 
     def test_basic_fields_are_populated(self) -> None:
         mw = _make_middleware()
