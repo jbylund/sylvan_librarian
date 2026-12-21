@@ -660,24 +660,51 @@ class Parser:
     # ── implicit name (possibly hyphenated) ───────────────────────────────────
 
     def parse_hyphenated_name(self, first: str) -> CardBinaryOperatorNode:
-        """Build an implicit name node, greedily consuming no-space hyphens+WORD/NUMBER continuations.
+        """Build an implicit name node, greedily consuming the no-space hyphen runs a bare name word carries.
 
         A run of hyphens glues what follows it the way a single hyphen does: `some--word` is one name
-        word, as it is in pyparsing_based.py (whose word pattern allows any run of hyphens between two
-        word characters) and on Scryfall, where `fire--ice` answers what `fire-ice` does. The hyphens
-        are kept in the value. A run with no word or number directly behind it is left unconsumed.
+        word, as it is in pyparsing_based.py and on Scryfall, where `fire--ice` answers what `fire-ice`
+        does. The hyphens are kept in the value. What a run can glue is a word, a number or a quoted
+        string (`power-"sink"` is `power-sink`); a run with nothing glued behind it -- the end of the
+        query, a space or a `)` -- is dropped (`fire-` is `fire`). Anything else directly behind a run
+        (`fire-(ice)`) leaves the run unconsumed, and the query fails as before.
+
+        Measured on api.scryfall.com 2026-12-16: `fire-` and `fire--` answer `fire`'s 325, `power-`
+        answers `power`'s 77, `word--` and `word---` `word`'s 110, `fire- ice` is `fire ice`'s 4, and
+        `fire-ice-`, `fire-"ice"` and `fire-'ice'` are Fire // Ice. Only where a name word is being read:
+        in a value the hyphen stays a character (`o:fire-` is 404 there), and after a numeric alias this
+        is reached only once _arith_tail has found no numeric term behind the operator.
         """
         word = first
-        while self.peek().type == TT.MINUS and not self.peek().space_before:
-            hyphens = 1
-            while self.peek(hyphens).type == TT.MINUS and not self.peek(hyphens).space_before:
-                hyphens += 1
-            after = self.peek(hyphens)
-            if after.type not in (TT.WORD, TT.NUMBER) or after.space_before:
-                break
-            self.pos += hyphens  # the MINUS run
-            word += "-" * hyphens + self.consume().text
+        while not self.peek().space_before:
+            if self.peek().type == TT.MINUS:
+                glued = self._consume_hyphen_run()
+                if glued is None:
+                    break
+                word += glued
+                continue
+            break
         return _name_node(word)
+
+    def _consume_hyphen_run(self) -> str | None:
+        """Consume a no-space run of hyphens at the cursor and what it glues; return the text to append.
+
+        A run followed directly by a word, a number or a quoted string glues it: the run and the glued
+        text come back as `-ice` / `--ice`. A trailing run (end of query, a space, or a `)` after it) is
+        consumed and dropped, returning "" so the caller's word ends there. Anything else leaves the
+        cursor where it was and returns None.
+        """
+        hyphens = 1
+        while self.peek(hyphens).type == TT.MINUS and not self.peek(hyphens).space_before:
+            hyphens += 1
+        after = self.peek(hyphens)
+        if not after.space_before and after.type in (TT.WORD, TT.NUMBER, TT.QUOTED):
+            self.pos += hyphens + 1  # the MINUS run and the glued token
+            return "-" * hyphens + after.text
+        if after.space_before or after.type in (TT.EOF, TT.RPAREN):
+            self.pos += hyphens
+            return ""
+        return None
 
     # ── value parsers ─────────────────────────────────────────────────────────
 

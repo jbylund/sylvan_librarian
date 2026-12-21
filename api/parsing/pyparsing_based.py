@@ -16,6 +16,7 @@ from pyparsing import (
     Optional,
     ParseException,
     ParserElement,
+    ParseResults,
     QuotedString,
     Regex,
     ZeroOrMore,
@@ -44,6 +45,7 @@ from api.parsing.nodes import (
     TrueNode,
     flatten_nested_operations,
 )
+from api.parsing.spans import unescape
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -72,6 +74,52 @@ _FP_TERM_END_OPS = frozenset("><=!:-")
 # _WORD_START/_WORD_CONT hold the same characters; test_parser_parity checks that the two agree.
 # Goes inside a regex character class, so it must not contain `]`, `\`, `^` or `-`.
 _VALUE_PUNCT = "~,"
+
+# A bare name word's hyphen runs, as hand_parser.Parser.parse_hyphenated_name reads them (the
+# measurements are in its docstring): a run glues a word, a number or a quoted string into the word,
+# and a run with nothing glued behind it -- the end of the query, a space or a `)` -- is dropped.
+# The plain word pattern already takes `fire-ice` and `fire--ice`; _HYPHEN_NAME_WORD matches only the
+# spellings it cannot (`fire-`, `word--`, `fire-ice-`, `power-"sink"`), so every other word lexes as
+# it did. The preprocess tokenizer keeps the match as one raw token, so no AND lands inside it, and
+# the grammar reads it back through _join_hyphen_name_word.
+_WORD_START = rf"(?:[^\W\d]|[{_VALUE_PUNCT}])"
+_QUOTED_PIECE = r"\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'"
+_GLUED_PIECE = rf"{_QUOTED_PIECE}|[\w{_VALUE_PUNCT}](?:[\w{_VALUE_PUNCT}-]*[\w{_VALUE_PUNCT}])?"
+_TRAILING_HYPHENS = r"-+(?=[\s)]|$)"
+_HYPHEN_NAME_WORD = (
+    rf"{_WORD_START}(?:[\w{_VALUE_PUNCT}-]*[\w{_VALUE_PUNCT}])?"
+    rf"(?:-+(?:{_QUOTED_PIECE})(?:-+(?:{_GLUED_PIECE}))*(?:{_TRAILING_HYPHENS})?|{_TRAILING_HYPHENS})"
+)
+_HYPHEN_RUN_PIECE_RE = re.compile(rf"(-+)({_QUOTED_PIECE})|{_TRAILING_HYPHENS}")
+
+
+def _join_hyphen_name_word(text: str) -> str:
+    """Read a _HYPHEN_NAME_WORD match as the hand parser does: unquote what a run glues, drop a trailing run."""
+
+    def piece(match: re.Match[str]) -> str:
+        hyphens, quoted = match.group(1), match.group(2)
+        return hyphens + unescape(quoted[1:-1]) if quoted else ""
+
+    return _HYPHEN_RUN_PIECE_RE.sub(piece, text)
+
+
+_NUMERIC_TERM_AHEAD_RE = re.compile(r"\s*(?:\d|\(|(\w+))")
+
+
+def _hyphen_name_token(query: str, loc: int, tokens: ParseResults) -> str:
+    """Keep a _HYPHEN_NAME_WORD match as one raw token, unless it is a numeric alias's subtraction.
+
+    `cmc- 1`, `cmc- power` and `cmc- (x)` are arithmetic in the hand parser, whose _arith_tail takes a
+    numeric term after an unspaced `-` wherever the term starts; it reads the name word only when no
+    term follows. Declining the match leaves `cmc`, `-`, `1` to the tokens they were before.
+    """
+    text = tokens[0]
+    head = text.removesuffix("-")
+    if head.lower() in NUMERIC_CARD_ATTRIBUTES:
+        ahead = _NUMERIC_TERM_AHEAD_RE.match(query, loc + len(text))
+        if ahead and (ahead.group(1) is None or ahead.group(1).lower() in NUMERIC_CARD_ATTRIBUTES):
+            raise ParseException(query, loc, "a numeric alias's subtraction, not a name word")
+    return text
 
 
 def make_regex_pattern(words: Iterable[str]) -> Regex:
@@ -236,8 +284,10 @@ def create_basic_parsers() -> dict[str, ParserElement]:
     # (Python 3 `re` treats `\w`/`\W` as Unicode-aware by default for str patterns), so
     # bare words can start with accented letters like "Éowyn" (#649) without also
     # allowing a leading digit. _VALUE_PUNCT may start, continue and end a word.
-    word_start = rf"(?:[^\W\d]|[{_VALUE_PUNCT}])"
+    word_start = _WORD_START
     word = Regex(rf"{word_start}[\w{_VALUE_PUNCT}-]*[\w{_VALUE_PUNCT}]|{word_start}").set_parse_action(make_word)
+    # Only a bare name word reads these (see _HYPHEN_NAME_WORD); `!word` and values keep `word`.
+    hyphen_name_word = Regex(_HYPHEN_NAME_WORD).set_parse_action(lambda t: make_word([_join_hyphen_name_word(t[0])]))
 
     literal_number = float_number | integer
     # Signed literals are wired into the right-hand side of a numeric comparison only (see
@@ -260,6 +310,7 @@ def create_basic_parsers() -> dict[str, ParserElement]:
         "quoted_string": quoted_string,
         "regex_pattern": regex_pattern,
         "word": word,
+        "hyphen_name_word": hyphen_name_word,
         "literal_number": literal_number,
         "signed_literal_number": signed_literal_number,
         "string_value_word": string_value_word,
@@ -521,7 +572,7 @@ def get_parse_expr() -> ParserElement:  # noqa: PLR0915
     exact_name = exact_name_prefix + (_quoted_string_for_exact | _word_for_exact)
     exact_name.set_parse_action(make_exact_name)
 
-    _implicit_name_value = basic_parsers["quoted_string"].copy() | word
+    _implicit_name_value = basic_parsers["quoted_string"].copy() | basic_parsers["hyphen_name_word"] | word
 
     def make_implicit_name(tokens: list[object]) -> BinaryOperatorNode:
         token = tokens[0]
@@ -628,6 +679,8 @@ def _get_implicit_and_tokenizer() -> ParserElement:
     float_tok = Regex(r"\b\d+\.\d*\b").set_parse_action(lambda t: t[0])
 
     string_value_tok = Regex(rf"[\w{_VALUE_PUNCT}]([\w.{_VALUE_PUNCT}-]*[\w.{_VALUE_PUNCT}])?").set_parse_action(lambda t: t[0])
+    # One raw token, so `fire- ice` stays `fire-` AND `ice` rather than `fire` AND `-ice`.
+    hyphen_name_tok = Regex(_HYPHEN_NAME_WORD).set_parse_action(_hyphen_name_token)
 
     curly_mana_symbol = Regex(r"\{[^}]+\}")
     # Mirrors create_mana_parsers' simple_mana_symbol (#954): any letter or digit, so a bare run
@@ -658,6 +711,7 @@ def _get_implicit_and_tokenizer() -> ParserElement:
         | arithmetic_tok
         | exact_name_tok
         | float_tok
+        | hyphen_name_tok
         | string_value_tok
         | mana_tok
     )

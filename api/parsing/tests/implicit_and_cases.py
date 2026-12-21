@@ -187,6 +187,26 @@ TESTCASES = [
     {"query": "power--sink", "expected": "power--sink", "id": "double_hyphen_numeric_alias"},
     {"query": "cmc--1", "expected": "cmc--1", "id": "double_hyphen_numeric_alias_number"},
     {"query": "-fire--ice t:instant", "expected": "-fire--ice AND t:instant", "id": "negated_double_hyphen_and_attr"},
+    # A run of hyphens glues a quoted string too, and a run with nothing glued behind it -- the end,
+    # a space, a `)` -- is dropped. The tokenizer keeps each such word as one raw token, so no AND
+    # lands inside it and `fire- ice` is not read as `fire -ice`. api.scryfall.com 2026-12-16:
+    # `fire-` is `fire`'s 325, `power-` is `power`'s 77, `word--` is `word`'s 110, `fire- ice` is
+    # `fire ice`'s 4, and `fire-ice-`, `fire-"ice"` and `power-"sink"` are Fire // Ice and Power Sink.
+    {"query": "fire-", "expected": "fire-", "id": "trailing_hyphen"},
+    {"query": "word--", "expected": "word--", "id": "trailing_hyphen_run"},
+    {"query": "power-", "expected": "power-", "id": "trailing_hyphen_numeric_alias"},
+    {"query": "fire-ice-", "expected": "fire-ice-", "id": "hyphenated_trailing_hyphen"},
+    {"query": "some--word-", "expected": "some--word-", "id": "double_hyphen_trailing_hyphen"},
+    {"query": "fire- ice", "expected": "fire- AND ice", "id": "trailing_hyphen_then_word"},
+    {"query": "word-- other", "expected": "word-- AND other", "id": "trailing_hyphen_run_then_word"},
+    {"query": "-fire- t:instant", "expected": "-fire- AND t:instant", "id": "negated_trailing_hyphen_and_attr"},
+    {"query": "(fire-) t:instant", "expected": "(fire-) AND t:instant", "id": "trailing_hyphen_in_parens"},
+    {"query": "fire- OR ice-", "expected": "fire- OR ice-", "id": "trailing_hyphen_or"},
+    {"query": 'fire-"ice"', "expected": 'fire-"ice"', "id": "hyphen_glued_double_quoted"},
+    {"query": "fire-'ice'", "expected": "fire-'ice'", "id": "hyphen_glued_single_quoted"},
+    {"query": 'power-"sink"', "expected": 'power-"sink"', "id": "hyphen_glued_quoted_numeric_alias"},
+    {"query": 'fire--"ice" t:instant', "expected": 'fire--"ice" AND t:instant', "id": "hyphen_run_glued_quoted_and_attr"},
+    {"query": 'fire-"ice"-age-', "expected": 'fire-"ice"-age-', "id": "hyphen_glued_quoted_then_word_then_trailing"},
     # Attribute value with hyphen (otag, is, oracle_tags, name)
     {"query": "name:Jace-the-mind", "expected": "name:Jace-the-mind", "id": "attr_value_hyphenated"},
     {"query": "name:test-word", "expected": "name:test-word", "id": "name_hyphenated_value"},

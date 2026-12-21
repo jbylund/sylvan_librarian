@@ -1215,6 +1215,19 @@ def test_parse_combined_produces_queries() -> None:
             "power--sink",
             BinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode("power--sink")),
         ),
+        # A run of hyphens glues a quoted string too, and a run with nothing glued behind it is dropped
+        (
+            'power-"sink"',
+            BinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode("power-sink")),
+        ),
+        (
+            "fire-ice-",
+            BinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode("fire-ice")),
+        ),
+        (
+            "word--",
+            BinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode("word")),
+        ),
         # Trailing dot in oracle text value (sentence-ending period)
         (
             "o:token.",
@@ -1249,23 +1262,59 @@ def test_parse_hyphenated_words(test_input: str, expected_ast: QueryNode) -> Non
 
 
 @pytest.mark.parametrize(
+    argnames=("query", "same_as"),
+    argvalues=[
+        ("word-", "word"),
+        ("word--", "word"),
+        ("word---", "word"),
+        ("some--word-", "some--word"),
+        ("fire-ice-", "fire-ice"),
+        ("fire-", "fire"),
+        ("power-", "power"),
+        ("usd-", "usd"),
+        ("-fire-", "-fire"),
+        ("(fire-) t:instant", "(fire) t:instant"),
+        ("fire- ice", "fire ice"),
+        ("fire- OR ice-", "fire OR ice"),
+        ('fire-"ice"', "fire-ice"),
+        ("fire-'ice'", "fire-ice"),
+        ('power-"sink"', "power-sink"),
+        ('fire--"ice"', "fire--ice"),
+        ('fire-"ice" t:instant', "fire-ice t:instant"),
+        ('fire-"ice"-age-', "fire-ice-age"),
+    ],
+)
+def test_hyphen_runs_in_a_bare_name_word(parse_query, query: str, same_as: str) -> None:
+    """A run of hyphens glues what follows it, quoted string included, and a run with nothing behind it is dropped.
+
+    Measured on api.scryfall.com 2026-12-16: `fire-` and `fire--` are `fire`'s 325, `power-` is
+    `power`'s 77, `word--` and `word---` are `word`'s 110, `fire- ice` is `fire ice`'s 4,
+    `(fire-) t:instant` is `(fire) t:instant`'s 47, and `fire-ice-`, `fire-"ice"` and `fire-'ice'`
+    are Fire // Ice. These were all parse errors in the hand parser, and pyparsing read
+    `fire- ice` and `fire-"ice"` as `fire -ice` and `fire -"ice"`.
+    """
+    assert parse_query(query).root == parse_query(same_as).root
+
+
+@pytest.mark.parametrize(
     argnames="invalid_query",
     argvalues=[
-        "word-",  # Standalone word ending with hyphen
-        "word--",  # A run of hyphens with nothing behind it glues nothing
-        "some--word-",  # ...nor does a single one after a glued run
-        "-",  # Standalone hyphen
+        "-",  # Standalone hyphen: no name word to carry it (api.scryfall.com: 404, no card)
+        "fire-)",  # The run is dropped, and the `)` closes nothing
+        "o:fire-",  # In a value the hyphen is a character, not a run to drop
+        "!fire-",  # Nor in an exact name
+        "cmc-power-",  # After arithmetic: `cmc-power` was consumed and the `-` dangles
     ],
 )
 def test_hyphenated_words_edge_cases_fail(invalid_query: str) -> None:
-    """Test that standalone words ending with hyphens fail to parse.
+    """Test that a hyphen no name word carries still fails to parse.
 
-    Standalone words cannot end with hyphens - this should raise a ValueError.
-    Note that:
+    A trailing run of hyphens on a bare name word is dropped (see
+    test_hyphen_runs_in_a_bare_name_word), so `word-`, `word--` and `some--word-` parse. Note that:
     - A leading hyphen is interpreted as the negation operator (NOT), not as part of the word.
       For example, "-flying" is parsed as NOT applied to "flying", not as a word starting with a hyphen.
-    - Attribute values (e.g., 'name:test-', 'otag:test-') use different parsing rules and DO allow
-      trailing hyphens since they use string_value_word which accepts any hyphen placement.
+    - Only a bare name word drops a trailing run. A value (`o:fire-`), an exact name (`!fire-`) and
+      an arithmetic expression (`cmc-power-`) do not.
     """
     with pytest.raises(ValueError, match="Failed to parse query"):
         hand_parser.parse_str_to_query(invalid_query)
