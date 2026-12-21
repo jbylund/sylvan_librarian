@@ -5,6 +5,8 @@ import logging
 import multiprocessing
 import os
 import signal
+import time
+from contextlib import suppress
 from types import FrameType
 
 from api.api_worker import ApiWorker
@@ -15,6 +17,7 @@ logger = logging.getLogger("api")
 ALL_INTERFACES = "0.0.0.0"  # noqa: S104
 DEFAULT_PORT = 8080
 DEFAULT_WORKERS = max(2, int((os.cpu_count() or 1) * 0.6))
+WORKER_SHUTDOWN_TIMEOUT = 5
 
 
 def get_args() -> dict:
@@ -25,19 +28,23 @@ def get_args() -> dict:
     return vars(parser.parse_args())
 
 
-def _kill_workers(workers: list[ApiWorker]) -> None:
-    for iworker in workers:
-        if iworker.pid is None:
-            logger.warning("Worker %s has no pid", iworker)
-            continue
-        if iworker.is_alive():
-            logger.info("Killing worker %d", iworker.pid)
-            iworker.kill()
+def _stop_workers(workers: list[ApiWorker]) -> None:
+    for worker in workers:
+        if worker.pid is not None and worker.is_alive():
+            # SIGINT lets Bjoern leave its event loop.
+            with suppress(ProcessLookupError):
+                os.kill(worker.pid, signal.SIGINT)
+
+    deadline = time.monotonic() + WORKER_SHUTDOWN_TIMEOUT
+    for worker in workers:
+        worker.join(timeout=max(0, deadline - time.monotonic()))
+        if worker.is_alive():
+            logger.warning("Worker %s did not stop in time, killing it", worker.name)
+            worker.kill()
+            worker.join()
 
 
-def _all_workers_alive(workers: list[ApiWorker], exit_flag: multiprocessing.Event) -> bool:
-    if exit_flag.is_set():
-        return False
+def _all_workers_alive(workers: list[ApiWorker]) -> bool:
     for iworker in workers:
         if not iworker.is_alive():
             logger.error(
@@ -59,15 +66,12 @@ def run_server(
     logging.basicConfig(level=logging.INFO)
     workers: list[ApiWorker] = []
     logger.info("Starting %d workers on port %d...", num_workers, port)
-    os.getpid()
-
     exit_flag = multiprocessing.Event()
+    shutdown_signal = None
 
-    def graceful_shutdown(signum: int, frame: FrameType) -> None:
-        del frame
-        logger.info("Received signal %d in pid %d, setting exit flag", signum, os.getpid())
-        _kill_workers(workers)
-        logger.info("Shutdown complete")
+    def request_shutdown(signum: int, _frame: FrameType | None) -> None:
+        nonlocal shutdown_signal
+        shutdown_signal = signum
 
     # Create shared objects for all workers
     import_guard = multiprocessing.RLock()
@@ -76,49 +80,33 @@ def run_server(
     cache_generation = multiprocessing.Value("i", 0, lock=True)
     engine_reload_guard = multiprocessing.Lock()
 
-    # start workers
-    for _ in range(num_workers):
-        iworker = ApiWorker(
-            cache_generation=cache_generation,
-            engine_reload_guard=engine_reload_guard,
-            exit_flag=exit_flag,
-            host=ALL_INTERFACES,
-            import_guard=import_guard,
-            last_import_time=last_import_time,
-            port=port,
-            schema_setup_event=schema_setup_event,
-        )
-        workers.append(iworker)
-
-    for iworker in workers:
-        iworker.start()
-
-    # Set up signal handlers for graceful shutdown
-    signal.signal(signal.SIGTERM, graceful_shutdown)
-    signal.signal(signal.SIGINT, graceful_shutdown)
+    signal.signal(signal.SIGTERM, request_shutdown)
+    signal.signal(signal.SIGINT, request_shutdown)
 
     try:
-        while _all_workers_alive(workers, exit_flag):
-            # block for up to 1 second on exit flag being set
-            response = exit_flag.wait(1 / 20)
-            if response:
-                logger.info("Exit flag set, terminating workers")
+        for _ in range(num_workers):
+            if shutdown_signal is not None:
                 break
-        else:
-            logger.info("Some workers died")
-    except KeyboardInterrupt:
-        graceful_shutdown(signal.SIGINT, None)
+            worker = ApiWorker(
+                cache_generation=cache_generation,
+                engine_reload_guard=engine_reload_guard,
+                exit_flag=exit_flag,
+                host=ALL_INTERFACES,
+                import_guard=import_guard,
+                last_import_time=last_import_time,
+                port=port,
+                schema_setup_event=schema_setup_event,
+            )
+            worker.start()
+            workers.append(worker)
 
-    exit_flag.set()
-    for iworker in workers:
-        if iworker.is_alive():
-            logger.warning("Worker %s is still alive, killing it", iworker)
-            iworker.kill()
-    for iworker in workers:
-        if iworker.is_alive():
-            iworker.join(timeout=1)
-
-    logger.info("Main server process exiting")
+        while shutdown_signal is None and not exit_flag.is_set() and _all_workers_alive(workers):
+            exit_flag.wait(0.05)
+    finally:
+        if shutdown_signal is not None:
+            logger.info("Received signal %d, stopping API workers", shutdown_signal)
+        _stop_workers(workers)
+        logger.info("Main server process exiting")
 
 
 def main() -> None:
