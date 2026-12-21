@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from api.app_context import MIN_IMPORT_CARDS, AppContext
+from api.app_context import _SETUP_COMPLETE_TTL, _SETUP_INCOMPLETE_TTL, MIN_IMPORT_CARDS, AppContext
 
 
 def _mock_pool_returning(num_cards: int) -> MagicMock:
@@ -69,6 +69,36 @@ class TestSetupComplete(unittest.TestCase):
         pool.connection.side_effect = RuntimeError("connection refused")
         ctx = AppContext(reader_pool=pool, writer_pool=MagicMock(), engine=MagicMock())
         assert ctx.setup_complete() is False
+
+    def test_negative_result_is_rechecked_after_short_ttl(self) -> None:
+        pool = MagicMock()
+        pool.connection.side_effect = RuntimeError("server closed the connection unexpectedly")
+        ctx = AppContext(reader_pool=pool, writer_pool=MagicMock(), engine=MagicMock())
+        with patch("api.app_context.time.monotonic", return_value=1000.0):
+            assert ctx.setup_complete() is False
+        # The database recovers; within the short TTL the cached False is still served ...
+        pool.connection.side_effect = None
+        cursor = pool.connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [{"num_cards": MIN_IMPORT_CARDS + 1}]
+        with patch("api.app_context.time.monotonic", return_value=1000.0 + _SETUP_INCOMPLETE_TTL - 1):
+            assert ctx.setup_complete() is False
+        # ... and once it lapses the worker re-checks and recovers.
+        with patch("api.app_context.time.monotonic", return_value=1000.0 + _SETUP_INCOMPLETE_TTL + 1):
+            assert ctx.setup_complete() is True
+
+    def test_positive_result_outlives_the_negative_ttl(self) -> None:
+        ctx = self._make_context(num_cards=MIN_IMPORT_CARDS + 1)
+        with patch("api.app_context.time.monotonic", return_value=1000.0):
+            assert ctx.setup_complete() is True
+        cursor = ctx.reader_pool.connection.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [{"num_cards": 0}]
+        with patch("api.app_context.time.monotonic", return_value=1000.0 + _SETUP_COMPLETE_TTL - 1):
+            assert ctx.setup_complete() is True
+        with patch("api.app_context.time.monotonic", return_value=1000.0 + _SETUP_COMPLETE_TTL + 1):
+            assert ctx.setup_complete() is False
+
+    def test_positive_ttl_is_longer_than_negative_ttl(self) -> None:
+        assert _SETUP_COMPLETE_TTL > _SETUP_INCOMPLETE_TTL
 
 
 class TestBumpCacheGeneration(unittest.TestCase):

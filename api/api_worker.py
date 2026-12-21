@@ -6,6 +6,7 @@ import json
 import logging
 import multiprocessing
 import os
+import signal
 from typing import TYPE_CHECKING
 
 import falcon
@@ -170,6 +171,10 @@ class ApiWorker(multiprocessing.Process):
         logging.basicConfig(level=logging.INFO)
         logging.info("Starting worker with pid %d", os.getpid())
         try:
+            # A forked worker inherits the supervisor's handlers, which only record the signal in the
+            # supervisor's own state; left in place, a SIGTERM sent to a worker would be ignored.
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
             import bjoern
 
             app = self.get_api(
@@ -186,6 +191,8 @@ class ApiWorker(multiprocessing.Process):
                 reuse_port=True,
                 listen_backlog=1024 * 4,
             )  # Start the Bjoern server
+        except KeyboardInterrupt:
+            logger.info("Stopping API worker %d", os.getpid())
         except Exception as oops:
             logger.error("Error running server: %s", oops, exc_info=True)
             if self.exit_flag:

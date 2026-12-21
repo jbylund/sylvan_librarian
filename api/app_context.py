@@ -41,9 +41,15 @@ logger = logging.getLogger(__name__)
 # legitimately small -- see `AppContext.setup_complete`.
 MIN_IMPORT_CARDS = 90_000
 
-# How long a `setup_complete` result is trusted before re-checking the database, once the shared
-# last_import_time hasn't changed in the meantime -- see `AppContext.setup_complete`.
-_SETUP_COMPLETE_TTL = 60 * 60  # 1 hour
+# How long a positive `setup_complete` result is trusted before re-checking the database, once the
+# shared last_import_time hasn't changed in the meantime -- see `AppContext.setup_complete`. Long,
+# because a populated corpus doesn't un-populate, and an import resets it via last_import_time.
+_SETUP_COMPLETE_TTL = 6 * 60 * 60  # 6 hours
+
+# How long a negative `setup_complete` result is trusted. Short, because a negative is usually a
+# dropped connection or an import still in flight, and caching it for the positive TTL turns one
+# blip into minutes of 503s (which nginx counts toward marking the backend down).
+_SETUP_INCOMPLETE_TTL = 5  # seconds
 
 # Rows per batch streamed into the engine during a reload. The reload's memory floor is the
 # Rust-side build (~305 MB), so the batch only needs to be small relative to that: ~2k rows ≈ 18 MB
@@ -139,7 +145,8 @@ class AppContext:
                 exc_info=True,
             )
             result = False
-        self._setup_complete_cache = (result, now + _SETUP_COMPLETE_TTL, current_import_time)
+        ttl = _SETUP_COMPLETE_TTL if result else _SETUP_INCOMPLETE_TTL
+        self._setup_complete_cache = (result, now + ttl, current_import_time)
         return result
 
     def invalidate_setup_complete(self) -> None:
