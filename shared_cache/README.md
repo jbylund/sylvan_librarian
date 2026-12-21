@@ -91,7 +91,7 @@ cache.invalidate()             # flush all entries immediately
 
 Measured on Apple M-series with a real 5,025-byte gzip-compressed response body
 (`/search?q=elf`, 500 warm keys). SharedCache numbers use pre-serialized `bytes` keys
-(JSON key serialization, `pydantic_core.to_json` on the benchmark's key shape, is ~280 ns, paid once per request by the caller).
+(JSON key serialization, `msgspec.json.encode` on the benchmark's key shape, is ~280 ns, paid once per request by the caller).
 
 ### Backend comparison
 

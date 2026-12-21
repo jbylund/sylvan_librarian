@@ -21,7 +21,7 @@ from pathlib import Path
 import cachebox
 import cbor2
 import msgpack
-import pydantic_core
+import msgspec.json
 
 sys.path.insert(0, str(Path(__file__).parent))
 from shared_cache import SharedCache
@@ -69,7 +69,7 @@ MISS_KEY = make_key(999_999)
 
 # Pre-serialized bytes keys — SharedCache accepts bytes directly. The application builds them with
 # `api.utils.jsonlib.dumps`; this package ships without `api`, so the same backend is called directly.
-JSON_DUMPS = pydantic_core.to_json
+JSON_DUMPS = msgspec.json.encode
 KEYS_BYTES = [JSON_DUMPS(k) for k in KEYS]
 MISS_KEY_BYTES = JSON_DUMPS(MISS_KEY)
 
@@ -105,7 +105,7 @@ def bench_serializers() -> None:
         ("pickle proto=2", lambda k: pickle.dumps(k, 2)),
         ("pickle proto=5", lambda k: pickle.dumps(k, 5)),
         ("marshal", marshal.dumps),
-        ("pydantic_core", pydantic_core.to_json),
+        ("msgspec", msgspec.json.encode),
         ("msgpack", msgpack.packb),
         ("cbor2", cbor2.dumps),
         ("str().encode()", lambda k: str(k).encode()),

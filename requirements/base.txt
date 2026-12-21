@@ -5,7 +5,7 @@ falcon
 honeybadger
 minify-html
 psycopg[binary,pool]
-pydantic_core
+msgspec>=0.18
 pyparsing
 requests
 tenacity

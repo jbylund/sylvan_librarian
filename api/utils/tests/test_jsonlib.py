@@ -102,13 +102,47 @@ def test_loads_invalid_input_raises_decode_error(bad: object) -> None:
     assert issubclass(jsonlib.JSONDecodeError, ValueError)
 
 
-def test_loads_out_of_range_float_becomes_infinity() -> None:
-    """Documented difference from orjson, which raised: an overflowing literal parses to `inf`.
+def test_loads_out_of_range_float_raises() -> None:
+    """Same as orjson: a literal that overflows a float is an error, not a silent `inf`."""
+    with pytest.raises(jsonlib.JSONDecodeError):
+        jsonlib.loads("[1e400]")
 
-    Harmless for this application (`dumps` writes non-finite floats as null), but pinned here so a
-    backend swap that changes it is noticed.
+
+@pytest.mark.parametrize(argnames=["bad"], argvalues=[(None,), (1,), ([],)])
+def test_loads_wrong_input_type_raises_decode_error(bad: object) -> None:
+    """Not bytes-like or str: still our error (orjson's was a ValueError too), never a bare TypeError."""
+    with pytest.raises(jsonlib.JSONDecodeError):
+        jsonlib.loads(bad)
+
+
+def test_loads_too_deeply_nested_raises_decode_error() -> None:
+    """A hostile request body nested past the parser's stack must be a clean error (a 400), not a RecursionError."""
+    depth = 1_000_000
+    with pytest.raises(jsonlib.JSONDecodeError):
+        jsonlib.loads(b"[" * depth + b"]" * depth)
+
+
+def test_dumps_too_deeply_nested_raises_encode_error() -> None:
+    """The encoder side of the same guarantee."""
+    nested: list[object] = []
+    for _ in range(1_000_000):
+        nested = [nested]
+    with pytest.raises(jsonlib.JSONEncodeError):
+        jsonlib.dumps(nested)
+
+
+def test_dumps_sorted_str_mixed_key_types_raises_encode_error() -> None:
+    """Keys that can't be ordered are our error, not a bare TypeError."""
+    with pytest.raises(jsonlib.JSONEncodeError):
+        jsonlib.dumps_sorted_str({1: "a", "b": 2})
+
+
+def test_dumps_keys_that_stringify_alike_are_both_written() -> None:
+    """Documented difference from orjson (which raised on non-str keys): the output then has a duplicate key.
+
+    Pinned so nobody builds a cache key or signature from a dict with mixed key types.
     """
-    assert jsonlib.loads("[1e400]") == [math.inf]
+    assert jsonlib.dumps_str({1: "a", "1": "b"}) == '{"1":"a","1":"b"}'
 
 
 def test_loads_duplicate_keys_last_wins() -> None:
