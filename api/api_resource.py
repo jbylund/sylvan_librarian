@@ -314,7 +314,8 @@ class APIResource:
         self._authenticated_not_found_routes = build_routes_listing(self.routes, include_unadvertised=True)
 
         self.admin.setup_schema()
-        self.admin.import_data()  # ensures that database is setup
+        # Multiple workers check freshness at startup. Only actual imports belong in history.
+        self.admin.import_data(record_skips=False)
 
     def _resolve_action(self, path: str) -> tuple[BoundRoute | None, list[str]]:
         """Map a request path to the route that answers it.

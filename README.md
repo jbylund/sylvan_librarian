@@ -317,11 +317,7 @@ applies every time that stack starts; exporting one in the shell overrides the f
   - Override to use a different CDN provider
   - Used in Content-Security-Policy headers
   - Format: `https://your-cdn-domain.com`
-- **CORS** — The public search API intentionally sets `Access-Control-Allow-Origin: *` on every
-  response (Scryfall-compatible, browser-readable from any origin). `CORSMiddleware` always emits
-  the wildcard; neither `ENVIRONMENT` nor any env var currently restricts origins. Operator-configurable
-  origin allowlists may be added in a future release but are **not implemented today**. Introducing
-  cookie- or session-based authentication would require revisiting this policy.
+- **CORS** — Public responses set `Access-Control-Allow-Origin: *` for Scryfall compatibility. Admin responses are same-origin.
 - `ADMIN_PASSWORD` - Shared secret required to reach any `_admin/` route (see [Admin Endpoints](#admin-endpoints))
   - Generated automatically into `env.json` on first boot; never overwrites an existing value
   - Retrieve it with `jq -r .ADMIN_PASSWORD env.json`
@@ -395,21 +391,16 @@ python -m client.query_runner
 
 ### Admin Endpoints
 
-Data-management routes — importing card data, running score/tag backfills, applying schema
-migrations — live under `_admin/` rather than the public namespace, and require HTTP Basic Auth.
-`setup_schema` and `import_data` both run automatically on startup, so a fresh instance already has
-card data; these exist for triggering a re-import or backfill on demand.
+Open `/_admin` to run maintenance actions and inspect `/search` activity. Authenticate with any username and the `ADMIN_PASSWORD` value from `env.json`. Startup applies schema migrations and imports card data automatically.
 
-- **GET /_admin/import_data** - Re-import card data from Scryfall's bulk data API
-- **GET /_admin/backfill_prefer_scores** - Recompute `prefer_score` for all cards
-- **GET /_admin/backfill_cubecobra_scores** - Recompute `cubecobra_score` for all cards
-- **GET /_admin/import_oracle_tags** / **/_admin/import_art_tags** / **/_admin/import_all_is_tags** - Import Scryfall's oracle, art, and `is:` tags
-
-Authenticate with any username and the `ADMIN_PASSWORD` value from `env.json` (see
-[Environment Variables](#environment-variables)):
+- `GET /_admin/search_stats` shows recent successes, failures, the slowest searches, and the latest search for up to 10 client groups. Use `hours` (1–24), `limit` (1–100), or a `client` fingerprint to view that group's queries.
+- Client fingerprints combine the peer IP address, the `X-Real-IP` header when it holds a valid address, and the user agent using a keyed hash that rotates at midnight UTC. The search log stores the fingerprint and leaves the underlying IP and user agent out of the row. Client history starts when the updated server begins recording it.
+- Maintenance endpoints for re-imports and score or tag backfills require `POST` with `X-Admin-Action: 1`. The dashboard waits for the action's result in the request.
+- The maintenance table shows the latest outcome and last success for each action over the past 30 days. It includes operator-triggered jobs, startup imports that ran, and tag imports and score backfills run as part of a larger job. The next recorded outcome prunes expired entries.
 
 ```bash
-curl -u admin:$(jq -r .ADMIN_PASSWORD env.json) http://localhost:28080/_admin/import_data
+curl --user "admin:$(jq -r .ADMIN_PASSWORD env.json)" --request POST \
+  --header 'X-Admin-Action: 1' http://localhost:28080/_admin/import_data
 ```
 
 ### Query Parameters

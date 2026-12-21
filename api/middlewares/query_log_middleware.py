@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import contextlib
+import datetime
+import hmac
+import ipaddress
 import logging
 import queue
 import threading
 import time
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import psycopg
 
+from api.parsing.query_budget import MAX_QUERY_UTF8_BYTES
+from api.settings import settings
 from api.utils.db_utils import get_pg_creds
 
 if TYPE_CHECKING:
@@ -20,10 +26,39 @@ logger = logging.getLogger(__name__)
 
 _INSERT_SQL = """
 INSERT INTO magic.query_log
-    (q, cache_hit, execute_ms, fetch_ms, total_ms, result_count, total_cards, had_error, orderby, unique_by)
-VALUES (%(q)s, %(cache_hit)s, %(execute_ms)s, %(fetch_ms)s, %(total_ms)s,
-        %(result_count)s, %(total_cards)s, %(had_error)s, %(orderby)s, %(unique_by)s)
+    (logged_at, q, cache_hit, execute_ms, fetch_ms, total_ms, result_count, total_cards,
+     had_error, orderby, unique_by, status_code, client_fingerprint)
+VALUES (%(logged_at)s, %(q)s, %(cache_hit)s, %(execute_ms)s, %(fetch_ms)s, %(total_ms)s,
+        %(result_count)s, %(total_cards)s, %(had_error)s, %(orderby)s, %(unique_by)s,
+        %(status_code)s, %(client_fingerprint)s)
 """
+
+
+def _client_fingerprint(req: falcon.Request, day: datetime.date) -> str | None:
+    secret = settings.admin_password
+    if not secret:
+        return None
+    try:
+        address = ipaddress.ip_address(req.remote_addr)
+    except ValueError:
+        return None
+    # The peer address stays in the hash, so a forged header can only split the sender's own
+    # fingerprint, never land on someone else's. Behind a proxy it is what separates visitors.
+    try:
+        forwarded = str(ipaddress.ip_address(req.get_header("X-Real-IP", default="").strip()))
+    except ValueError:
+        forwarded = ""
+    agent = (req.user_agent or "")[:1024]
+    message = f"search-client/{day}\n{address}\n{forwarded}\n{agent}".encode()
+    return hmac.digest(secret.encode(), message, "sha256").hex()[:24]
+
+
+def _log_text(value: object, max_bytes: int) -> str | None:
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if not isinstance(value, str):
+        return None
+    return value[:max_bytes].replace("\x00", "\ufffd").encode()[:max_bytes].decode(errors="ignore")
 
 
 class _QueryLogWriter:
@@ -174,30 +209,36 @@ class QueryLogMiddleware:
             execute_ms = fetch_ms = None
             result_count = req.context.get("cached_result_count")
             total_cards = req.context.get("cached_total_cards")
-        else:
-            media = resp.media
-            if not isinstance(media, dict):
-                logger.warning("QueryLogMiddleware: unexpected response media type %s for %s", type(media), req.path)
-                return
+        elif isinstance(media := resp.media, dict):
             children = (media.get("inner_timings") or {}).get("_children") or {}
             execute_ms = (children.get("execute_query") or children.get("engine_query", {})).get("_meta", {}).get("duration_ms")
             fetch_ms = children.get("fetch_results", {}).get("_meta", {}).get("duration_ms")
-            result_count = len(media.get("cards") or [])
+            if isinstance(cards := media.get("cards"), dict):
+                result_count = len(next(iter(cards.values()), ()))
+            else:
+                result_count = len(cards) if cards is not None else None
             total_cards = media.get("total_cards")
+        else:
+            execute_ms = fetch_ms = result_count = total_cards = None
 
         start = req.context.get("_start_time")
         total_ms = (time.monotonic() - start) * 1000 if start is not None else None
+        logged_at = datetime.datetime.now(datetime.UTC)
+        status_code = resp.status_code
 
         entry: dict = {
-            "q": req.params.get("q"),
+            "logged_at": logged_at,
+            "q": _log_text(req.params.get("query") or req.params.get("q"), MAX_QUERY_UTF8_BYTES),
             "cache_hit": cache_hit,
             "execute_ms": execute_ms,
             "fetch_ms": fetch_ms,
             "total_ms": total_ms,
             "result_count": result_count,
             "total_cards": total_cards,
-            "had_error": not req_succeeded or (resp.status or "").startswith(("4", "5")),
-            "orderby": req.params.get("orderby"),
-            "unique_by": req.params.get("unique"),
+            "had_error": not req_succeeded or status_code >= HTTPStatus.BAD_REQUEST,
+            "orderby": _log_text(req.params.get("orderby"), 64),
+            "unique_by": _log_text(req.params.get("unique"), 64),
+            "status_code": status_code,
+            "client_fingerprint": _client_fingerprint(req, logged_at.date()),
         }
         self._enqueue(entry)

@@ -21,6 +21,7 @@ from cachebox import LRUCache
 
 from api.utils import jsonlib
 from api.utils.caching import cached
+from api.utils.css_utils import build_critical_css
 
 # api/utils/page_rendering.py -> api/static. Anchored on the package directory rather than counting
 # parents from __file__, so moving this module within the package does not silently repoint it.
@@ -42,6 +43,10 @@ _PRECONNECTS_HTML = (_FRAGMENTS_DIR / "preconnects.html").read_text()
 _FONTS_HTML = (_FRAGMENTS_DIR / "fonts.html").read_text()
 _CSS_HTML = (_FRAGMENTS_DIR / "css.html").read_text()
 _FOOTER_HTML = (_FRAGMENTS_DIR / "footer.html").read_text()
+_ADMIN_BASE_CSS = build_critical_css(
+    STATIC_DIR / "styles.css",
+    selectors=frozenset({":root", '[data-theme="light"]', '[data-theme="dark"]', "*", "html", "body"}),
+)
 
 
 @cachebox.cached(cache={})
@@ -88,6 +93,22 @@ def serve_static_file(*, filename: str, falcon_response: falcon.Response) -> Non
     except OSError as e:
         falcon_response.status = falcon.HTTP_500
         falcon_response.text = f"Error reading file {filename}: {e}"
+
+
+def serve_admin_page(*, filename: str, active_view: str, falcon_response: falcon.Response) -> None:
+    """Serve an admin page with the shared navigation and active view."""
+    serve_static_file(filename=filename, falcon_response=falcon_response)
+    falcon_response.content_type = "text/html"
+    if falcon_response.status == falcon.HTTP_OK:
+        active_attribute = f'data-admin-view="{active_view}"'
+        header = _read_static_text("fragments/admin-header.html")
+        header = header.replace(active_attribute, f'{active_attribute} aria-current="page"')
+        styles = _read_static_text("fragments/admin-header.css")
+        theme = _read_static_text("fragments/admin-theme.js")
+        falcon_response.text = falcon_response.text.replace("<!-- ADMIN HEADER -->", header).replace(
+            "<!-- ADMIN HEAD -->",
+            f"<script>{theme}</script>{_FONTS_HTML}<style>{_ADMIN_BASE_CSS}\n{styles}</style>",
+        )
 
 
 def _static_hash(filename: str) -> str | None:

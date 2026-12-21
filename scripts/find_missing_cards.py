@@ -8,6 +8,7 @@ but missing from the local database.
 
 import itertools
 import logging
+import os
 import time
 
 import requests
@@ -153,12 +154,14 @@ def import_missing_card(card_name: str, api_base_url: str, session: requests.Ses
     """
     try:
         response = session.post(
-            f"{api_base_url}/_admin/import_card_by_name",
+            f"{api_base_url.rstrip('/')}/_admin/import_card_by_name",
             params={"card_name": card_name},
+            auth=("admin", os.environ.get("ADMIN_PASSWORD", "")),
+            headers={"X-Admin-Action": "1"},
             timeout=30,
         )
         response.raise_for_status()
-        return True
+        return response.json().get("status") in {"success", "already_exists"}
 
     except requests.RequestException as e:
         logging.error(f"Error importing card '{card_name}': {e}")

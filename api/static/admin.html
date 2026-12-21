@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin · Sylvan Librarian</title>
+    <!-- ADMIN HEAD -->
+    <style>
+      body {
+        line-height: 1.5;
+      }
+      main {
+        width: 100%;
+        max-width: 76rem;
+        margin-inline: auto;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1rem;
+      }
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h2 {
+        font:
+          1.4rem 'Beleren',
+          sans-serif;
+      }
+      h3 {
+        font-size: 1rem;
+      }
+      section {
+        min-width: 0;
+        margin-top: 1rem;
+        padding: clamp(1rem, 2vw, 1.5rem);
+        border-radius: 0.9rem;
+        background: var(--color-card-background);
+        box-shadow: 0 10px 30px var(--color-shadow-light);
+      }
+      .toolbar {
+        margin: 1rem 0;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+      }
+      button,
+      select {
+        font: inherit;
+        color: var(--color-input-text);
+        padding: 0.35rem 0.85rem;
+        border: 1px solid var(--color-theme-toggle-border);
+        border-radius: 999px;
+        background: var(--color-input-background);
+      }
+      button {
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        background: var(--color-hover-bg);
+      }
+      button[aria-pressed='true'] {
+        border-color: var(--color-primary);
+        color: var(--admin-accent-text);
+        box-shadow: inset 0 0 0 1px var(--color-primary);
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+        gap: 0.6rem;
+        padding: 0;
+        margin: 1rem 0;
+      }
+      .metrics div {
+        background: var(--color-hover-bg);
+        border: 1px solid var(--color-theme-toggle-border);
+        border-radius: 0.65rem;
+        padding: 0.7rem 0.9rem;
+      }
+      dt,
+      .muted {
+        color: var(--color-text-secondary);
+        font-size: 0.9rem;
+      }
+      dd {
+        margin: 0;
+        font-size: 1.35rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .table-scroll {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+      }
+      th,
+      td {
+        padding: 0.55rem;
+        border-bottom: 1px solid var(--color-theme-toggle-border);
+        vertical-align: top;
+      }
+      th {
+        color: var(--color-text-secondary);
+        font-size: 0.85rem;
+      }
+      td {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      td.query {
+        min-width: 12rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      [data-error='true'] {
+        color: var(--color-error);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ADMIN HEADER -->
+
+    <main>
+      <div id="observability-panel">
+        <section aria-labelledby="search-heading">
+          <h2 id="search-heading">Search activity</h2>
+          <form id="filters" class="toolbar">
+            <label
+              >Window
+              <select name="hours">
+                <option value="1">Last hour</option>
+                <option value="6">Last 6 hours</option>
+                <option value="24" selected>Last 24 hours</option>
+              </select>
+            </label>
+            <label
+              >Rows
+              <select name="limit">
+                <option>10</option>
+                <option selected>25</option>
+                <option>50</option>
+                <option>100</option>
+              </select>
+            </label>
+            <button type="submit">Refresh</button>
+            <span id="stats-status" class="muted" role="status"></span>
+          </form>
+          <dl id="summary" class="metrics"></dl>
+          <div id="views" class="toolbar" role="group" aria-label="Search results">
+            <button type="button" data-view="successful" aria-pressed="true">Recent successes</button>
+            <button type="button" data-view="failed" aria-pressed="false">Recent failures</button>
+            <button type="button" data-view="slowest" aria-pressed="false">Slowest by request time</button>
+          </div>
+          <div id="search-rows" class="table-scroll"></div>
+        </section>
+
+        <section id="clients" aria-labelledby="clients-heading">
+          <h2 id="clients-heading">Recent search clients</h2>
+          <p class="muted">Up to 10 client groups. Fingerprints rotate daily at midnight UTC.</p>
+          <div id="client-rows" class="table-scroll"></div>
+          <h3 id="client-heading" hidden></h3>
+          <p id="client-status" class="muted" role="status"></p>
+          <div id="client-history" class="table-scroll"></div>
+        </section>
+      </div>
+
+      <section id="maintenance-panel" aria-labelledby="actions-heading">
+        <h2 id="actions-heading">Maintenance</h2>
+        <div class="table-scroll">
+          <table id="actions" aria-labelledby="actions-heading">
+            <thead>
+              <tr>
+                <th scope="col">Action</th>
+                <th scope="col">Outcome</th>
+                <th scope="col">Last success</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><button type="button" data-action="import_data">Refresh card data</button></td>
+                <td data-outcome>—</td>
+                <td data-last-success>—</td>
+              </tr>
+              <tr>
+                <td><button type="button" data-action="import_oracle_tags">Import oracle tags</button></td>
+                <td data-outcome>—</td>
+                <td data-last-success>—</td>
+              </tr>
+              <tr>
+                <td><button type="button" data-action="import_art_tags">Import art tags</button></td>
+                <td data-outcome>—</td>
+                <td data-last-success>—</td>
+              </tr>
+              <tr>
+                <td><button type="button" data-action="import_all_is_tags">Import is: tags</button></td>
+                <td data-outcome>—</td>
+                <td data-last-success>—</td>
+              </tr>
+              <tr>
+                <td><button type="button" data-action="backfill_prefer_scores">Backfill prefer scores</button></td>
+                <td data-outcome>—</td>
+                <td data-last-success>—</td>
+              </tr>
+              <tr>
+                <td><button type="button" data-action="ingest_cubecobra">Import CubeCobra data</button></td>
+                <td data-outcome>—</td>
+                <td data-last-success>—</td>
+              </tr>
+              <tr>
+                <td>
+                  <button type="button" data-action="backfill_cubecobra_scores">Backfill CubeCobra scores</button>
+                </td>
+                <td data-outcome>—</td>
+                <td data-last-success>—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="maintenance-status" class="muted" role="status"></p>
+        <p id="action-status" role="status"></p>
+        <details id="action-details" hidden>
+          <summary>Action details</summary>
+          <pre id="action-result"></pre>
+        </details>
+      </section>
+    </main>
+
+    <script>
+      const element = id => document.getElementById(id);
+      const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+      const format = value => (value == null ? '—' : number.format(value));
+      const duration = value => (value == null ? '—' : `${format(value)} ms`);
+      const rate = (count, total) => (total ? `${format((100 * count) / total)}%` : '—');
+      const viewButtons = [...element('views').querySelectorAll('button')];
+      const actionButtons = [...element('actions').querySelectorAll('button')];
+      const adminLinks = [...document.querySelectorAll('[data-admin-view]')];
+      const outcomeLabels = {
+        succeeded: 'Succeeded',
+        failed: 'Failed',
+        skipped: 'Skipped',
+        partial: 'Partially completed',
+      };
+      let dashboard;
+      let activeView = 'successful';
+      let clientRequest;
+      let displayedFilters;
+      let maintenanceBusy = false;
+
+      function status(id, message, error = false) {
+        const output = element(id);
+        output.textContent = message;
+        output.dataset.error = error;
+      }
+
+      async function requestJson(url, options) {
+        const response = await fetch(url, options);
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(
+            typeof data.description === 'string' ? data.description : data.error || `HTTP ${response.status}`
+          );
+        }
+        return response.json();
+      }
+
+      function renderSummary(summary) {
+        const metrics = {
+          Searches: format(summary.count),
+          'Cache hit rate': rate(summary.cache_hits, summary.count),
+          'Error rate': rate(summary.errors, summary.count),
+          '4xx / 5xx': `${format(summary.client_errors)} / ${format(summary.server_errors)}`,
+          'Median latency': duration(summary.p50_ms),
+          '95th percentile': duration(summary.p95_ms),
+        };
+        element('summary').replaceChildren(
+          ...Object.entries(metrics).map(([label, value]) => {
+            const metric = document.createElement('div');
+            const name = document.createElement('dt');
+            const count = document.createElement('dd');
+            name.textContent = label;
+            count.textContent = value;
+            metric.append(name, count);
+            return metric;
+          })
+        );
+      }
+
+      function renderTable(id, entries, showClient = false) {
+        const container = element(id);
+        container.replaceChildren();
+        if (!entries.length) {
+          container.textContent = showClient ? 'No client fingerprints in this window.' : 'No searches in this view.';
+          return;
+        }
+        const table = document.createElement('table');
+        table.setAttribute('aria-label', showClient ? 'Most recent query per client' : 'Search queries');
+        const headings = ['Time', 'Query', 'Status', 'Request', 'Execution', 'Cache', 'Matches'];
+        if (showClient) headings.push('Client history');
+        const headingRow = table.createTHead().insertRow();
+        for (const label of headings) {
+          const cell = document.createElement('th');
+          cell.scope = 'col';
+          cell.textContent = label;
+          headingRow.append(cell);
+        }
+        const body = table.createTBody();
+        for (const entry of entries) {
+          const row = body.insertRow();
+          const values = [
+            new Date(entry.logged_at).toLocaleString(),
+            entry.q || '—',
+            entry.status_code ?? (entry.had_error ? 'Failed' : 'OK'),
+            duration(entry.total_ms),
+            duration(entry.execute_ms),
+            entry.cache_hit ? 'Hit' : 'Miss',
+            format(entry.total_cards),
+          ];
+          values.forEach((value, index) => {
+            const cell = row.insertCell();
+            cell.textContent = value;
+            if (index === 1) cell.className = 'query';
+            if (index === 2 && entry.had_error) cell.dataset.error = 'true';
+          });
+          if (showClient) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = entry.client_fingerprint;
+            button.addEventListener('click', () => loadClient(entry.client_fingerprint));
+            row.insertCell().append(button);
+          }
+        }
+        container.append(table);
+      }
+
+      async function loadClient(fingerprint) {
+        clientRequest?.abort();
+        const controller = new AbortController();
+        clientRequest = controller;
+        element('client-heading').hidden = false;
+        element('client-heading').textContent = `Queries for ${fingerprint}`;
+        element('client-history').replaceChildren();
+        status('client-status', 'Loading client history…');
+        try {
+          const params = new URLSearchParams(displayedFilters);
+          params.set('client', fingerprint);
+          const data = await requestJson(`/_admin/search_stats?${params}`, { signal: controller.signal });
+          if (controller.signal.aborted) return;
+          renderTable('client-history', data.searches);
+          status('client-status', '');
+        } catch (error) {
+          if (!controller.signal.aborted) status('client-status', error.message, true);
+        }
+      }
+
+      async function loadStats(event) {
+        event?.preventDefault();
+        const filters = element('filters');
+        const submit = filters.querySelector('button');
+        if (submit.disabled) return;
+        const params = new URLSearchParams(new FormData(filters));
+        submit.disabled = true;
+        clientRequest?.abort();
+        element('client-heading').hidden = true;
+        element('client-history').replaceChildren();
+        element('client-rows').replaceChildren();
+        status('client-status', '');
+        status('stats-status', 'Loading searches…');
+        try {
+          dashboard = await requestJson(`/_admin/search_stats?${params}`);
+          displayedFilters = params;
+          renderSummary(dashboard.summary);
+          renderTable('search-rows', dashboard[activeView]);
+          renderTable('client-rows', dashboard.clients, true);
+          status('stats-status', `Updated at ${new Date().toLocaleTimeString()}`);
+        } catch (error) {
+          status('stats-status', error.message, true);
+        } finally {
+          submit.disabled = false;
+        }
+      }
+
+      function setActionsBusy(busy) {
+        maintenanceBusy = busy;
+        for (const button of actionButtons) button.disabled = busy;
+      }
+
+      function showAdminView() {
+        const maintenance = window.location.hash === '#maintenance';
+        element('observability-panel').hidden = maintenance;
+        element('maintenance-panel').hidden = !maintenance;
+
+        const selectedView = maintenance ? 'maintenance' : 'observability';
+        for (const link of adminLinks) {
+          if (link.dataset.adminView === selectedView) {
+            link.setAttribute('aria-current', 'page');
+          } else {
+            link.removeAttribute('aria-current');
+          }
+        }
+
+        if (maintenance) {
+          if (!maintenanceBusy) {
+            setActionsBusy(true);
+            loadMaintenance().finally(() => setActionsBusy(false));
+          }
+        } else if (!dashboard) {
+          loadStats();
+        }
+      }
+
+      async function loadMaintenance() {
+        try {
+          const jobs = await requestJson('/_admin/maintenance_jobs');
+          for (const button of actionButtons) {
+            const row = button.closest('tr');
+            const job = jobs[button.dataset.action];
+            const outcome = row.querySelector('[data-outcome]');
+            outcome.textContent = job ? outcomeLabels[job.outcome] : 'No runs in the last 30 days';
+            outcome.title = job ? new Date(job.finished_at).toLocaleString() : '';
+            outcome.dataset.error = job?.outcome === 'failed' || job?.outcome === 'partial';
+            row.querySelector('[data-last-success]').textContent = job?.last_success
+              ? new Date(job.last_success).toLocaleString()
+              : '—';
+          }
+          status('maintenance-status', '');
+        } catch (error) {
+          status('maintenance-status', `Maintenance history unavailable. ${error.message}`, true);
+        }
+      }
+
+      async function runAction(button) {
+        const label = button.textContent.trim();
+        if (!window.confirm(`Run ${label.toLowerCase()}?`)) return;
+        setActionsBusy(true);
+        const outcome = button.closest('tr').querySelector('[data-outcome]');
+        const previousOutcome = outcome.textContent;
+        const previousError = outcome.dataset.error;
+        outcome.textContent = 'Running…';
+        outcome.dataset.error = 'false';
+        element('action-details').hidden = true;
+        status('action-status', `${label} is running…`);
+        try {
+          const result = await requestJson(`/_admin/${button.dataset.action}`, {
+            method: 'POST',
+            headers: { 'X-Admin-Action': '1' },
+          });
+          status('action-status', typeof result.message === 'string' ? result.message : '');
+          element('action-details').hidden = false;
+          element('action-result').textContent = JSON.stringify(result, null, 2);
+        } catch (error) {
+          status('action-status', `${label} request failed. ${error.message}`, true);
+        } finally {
+          outcome.textContent = previousOutcome;
+          outcome.dataset.error = previousError;
+          await loadMaintenance();
+          setActionsBusy(false);
+        }
+      }
+
+      for (const button of viewButtons) {
+        button.addEventListener('click', () => {
+          activeView = button.dataset.view;
+          for (const view of viewButtons) view.setAttribute('aria-pressed', view === button);
+          if (dashboard) renderTable('search-rows', dashboard[activeView]);
+        });
+      }
+      for (const button of actionButtons) button.addEventListener('click', () => runAction(button));
+      element('filters').addEventListener('submit', loadStats);
+      window.addEventListener('hashchange', showAdminView);
+      showAdminView();
+    </script>
+  </body>
+</html>

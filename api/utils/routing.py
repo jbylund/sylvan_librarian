@@ -172,7 +172,7 @@ def build_route_table(
             spec=spec,
         )
         for path in spec.paths:
-            full_path = f"{prefix}/{path}" if prefix else path
+            full_path = "/".join(part for part in (prefix, path) if part)
             if full_path in table:
                 msg = f"Route path {full_path!r} is claimed by both {table[full_path].action.__name__} and {attr_name}"
                 raise RuntimeError(msg)

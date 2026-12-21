@@ -72,16 +72,17 @@ _CRITICAL_SELECTORS = frozenset(
 )
 
 
-def _selector_is_critical(selector: str) -> bool:
+def _selector_is_critical(selector: str, selectors: frozenset[str]) -> bool:
     """Return True if any part of a (possibly comma-separated) selector is critical.
 
     Args:
         selector: A serialized selector, which may list several comma-separated parts.
+        selectors: The selectors needed for the page.
 
     Returns:
         Whether the rule this selector belongs to should be inlined.
     """
-    return any(part.strip() in _CRITICAL_SELECTORS for part in selector.split(","))
+    return any(part.strip() in selectors for part in selector.split(","))
 
 
 def _minify(css: str) -> str:
@@ -100,7 +101,7 @@ def _minify(css: str) -> str:
     return css.strip()
 
 
-def build_critical_css(styles_path: pathlib.Path) -> str:
+def build_critical_css(styles_path: pathlib.Path, *, selectors: frozenset[str] = _CRITICAL_SELECTORS) -> str:
     """Extract and minify the critical rules from a stylesheet.
 
     `@media` blocks are descended into and rebuilt around whichever of their rules are critical, so a
@@ -108,6 +109,7 @@ def build_critical_css(styles_path: pathlib.Path) -> str:
 
     Args:
         styles_path: The stylesheet to read.
+        selectors: The selectors needed for the page.
 
     Returns:
         Minified CSS ready to inline in a <style> block, empty if nothing matched.
@@ -117,14 +119,15 @@ def build_critical_css(styles_path: pathlib.Path) -> str:
     for rule in rules:
         if isinstance(rule, tinycss2.ast.QualifiedRule):
             selector = tinycss2.serialize(rule.prelude).strip()
-            if _selector_is_critical(selector):
+            if _selector_is_critical(selector, selectors):
                 parts.append(tinycss2.serialize([rule]))
         elif isinstance(rule, tinycss2.ast.AtRule) and rule.at_keyword == "media" and rule.content is not None:
             inner = tinycss2.parse_rule_list(rule.content, skip_comments=True, skip_whitespace=True)
             critical_inner = [
                 r
                 for r in inner
-                if isinstance(r, tinycss2.ast.QualifiedRule) and _selector_is_critical(tinycss2.serialize(r.prelude).strip())
+                if isinstance(r, tinycss2.ast.QualifiedRule)
+                and _selector_is_critical(tinycss2.serialize(r.prelude).strip(), selectors)
             ]
             if critical_inner:
                 condition = tinycss2.serialize(rule.prelude).strip()

@@ -28,10 +28,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _REALM = "admin"
+ADMIN_ACTION_HEADER = "X-Admin-Action"
 _ADMIN_PREFIX_WITH_SLASH = f"{ADMIN_MOUNT_PREFIX}/"
 
 
-def _is_admin_path(path: str) -> bool:
+def is_admin_path(path: str) -> bool:
     """Check whether a request path falls under the admin mount.
 
     Args:
@@ -115,15 +116,21 @@ class AdminAuthMiddleware:
         authenticated = _is_authenticated(req)
         req.context["admin_authenticated"] = authenticated
 
-        if not _is_admin_path(req.path):
+        if not is_admin_path(req.path):
             return
 
         resp.set_header("Cache-Control", "no-store")
 
-        if authenticated:
+        if not authenticated:
+            resp.status = "401 Unauthorized"
+            resp.set_header("WWW-Authenticate", f'Basic realm="{_REALM}"')
+            resp.media = {"error": "Unauthorized"}
+            resp.complete = True
             return
 
-        resp.status = "401 Unauthorized"
-        resp.set_header("WWW-Authenticate", f'Basic realm="{_REALM}"')
-        resp.media = {"error": "Unauthorized"}
-        resp.complete = True
+        # Browser forms cannot set this header. Cross-origin scripts need a preflight,
+        # which the admin mount does not allow.
+        if req.method == "POST" and req.get_header(ADMIN_ACTION_HEADER) != "1":
+            resp.status = "403 Forbidden"
+            resp.media = {"error": f"{ADMIN_ACTION_HEADER} header required"}
+            resp.complete = True
