@@ -54,7 +54,8 @@ def test_regex_budget_counts_duplicates_before_dedupe() -> None:
     argvalues=[
         ("restricted:vintage legal:vintage", 2),
         ("f:modern banned:modern", 2),
-        ("date:2020 year:2020", 2),
+        # `date:2020` is the half-open window [2020-01-01, 2021-01-01), two leaves, so three in all.
+        ("date:2020 year:2020", 3),
         ("is:promo not:promo", 2),
         ("t:elf t:elf", 1),
         ("f:modern legal:modern format:modern", 1),
