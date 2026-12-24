@@ -27,7 +27,7 @@ from typing import Any
 
 import msgspec
 
-__all__ = ["JSONDecodeError", "JSONEncodeError", "dumps", "dumps_sorted_str", "dumps_str", "loads"]
+__all__ = ["JSONDecodeError", "JSONEncodeError", "dumps", "dumps_indented_str", "dumps_sorted_str", "dumps_str", "loads"]
 
 
 class JSONEncodeError(ValueError):
@@ -66,6 +66,15 @@ def dumps_sorted_str(obj: object) -> str:
         JSONEncodeError: if `obj` has no JSON form, or a dict has non-`str` keys (the backend only sorts those).
     """
     return _encode(obj, order="sorted").decode("utf-8")
+
+
+def dumps_indented_str(obj: object) -> str:
+    """Serialize `obj` to a two-space-indented JSON `str`, for responses a person reads (`pretty=true`).
+
+    Raises:
+        JSONEncodeError: if `obj` contains something that has no JSON form.
+    """
+    return msgspec.json.format(dumps_str(obj), indent=2)
 
 
 def loads(data: bytes | bytearray | memoryview | str) -> Any:  # noqa: ANN401
