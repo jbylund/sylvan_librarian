@@ -143,6 +143,12 @@ AMBER_EN_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 AMBER_JA_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff"
 
 
+# Two cards a random-draw test removes between draws, in a set no other test queries.
+DRAW_SET_CODE = "sfd"
+DRAW_A_ID = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1"
+DRAW_B_ID = "b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1"
+
+
 def _bolt() -> dict:
     card = make_raw_card(card_id=BOLT_ID, name="Compat Bolt")
     card |= {
@@ -837,6 +843,33 @@ class TestAutocomplete:
         assert len(payload(dispatch(compat_corpus, "/cards/autocomplete", "q=co"))["data"]) <= 20
 
 
+@pytest.fixture(name="multi_entry_query_cache")
+def multi_entry_query_cache_fixture(compat_corpus: APIResource, monkeypatch) -> None:
+    """The query cache production has: with caching off, how the suite runs, it holds one entry."""
+    monkeypatch.setattr(
+        compat_corpus,
+        "_query_cache",
+        GenerationCache(factory=lambda: LRUCache(maxsize=1_000), generation=compat_corpus.app_context.cache_generation),
+    )
+
+
+@pytest.fixture(name="remove_draw_card")
+def remove_draw_card_fixture(compat_corpus: APIResource):
+    """Load the two cards of `DRAW_SET_CODE`, and hand back a delete that clears no cache."""
+
+    def remove(card_id: str) -> None:
+        with compat_corpus.app_context.writer_pool.connection() as conn, conn.cursor() as cursor:
+            cursor.execute("DELETE FROM magic.cards WHERE scryfall_id = %(id)s", {"id": card_id})
+
+    cards = [make_raw_card(card_id=DRAW_A_ID, name="Compat Draw A"), make_raw_card(card_id=DRAW_B_ID, name="Compat Draw B")]
+    for number, card in enumerate(cards, start=1):
+        card |= {"object": "card", "set": DRAW_SET_CODE, "collector_number": str(number)}
+    compat_corpus.admin._upsert_cards(cards)
+    yield remove
+    remove(DRAW_A_ID)
+    remove(DRAW_B_ID)
+
+
 class TestRandom:
     """GET /cards/random."""
 
@@ -858,20 +891,35 @@ class TestRandom:
         resp = dispatch(compat_corpus, "/cards/random", "q=%21%22No+Such+Compat+Card%22")
         assert resp.status == falcon.HTTP_404
 
-    def test_repeated_draws_are_not_all_the_same_card(self, compat_corpus: APIResource, monkeypatch):
+    @pytest.mark.parametrize("term", ["c:g", "t:creature"])
+    def test_a_query_on_a_jsonb_column_restricts_the_draw(self, compat_corpus: APIResource, term):
+        """These bind a dict and a list, which reach the database only once wrapped as jsonb."""
+        resp = dispatch(compat_corpus, "/cards/random", urlencode({"q": f'{term} !"Compat Bears"'}))
+        assert payload(resp)["id"] == BEAR_ID
+
+    @pytest.mark.usefixtures("multi_entry_query_cache")
+    def test_cards_removed_since_the_last_draw_do_not_make_a_404(self, compat_corpus: APIResource, remove_draw_card):
+        """The draw is among the cards that match now, not a count taken before some of them left.
+
+        An offset drawn from the old count of two is past the one card left half the time, so twenty
+        draws all find it with probability 2**-20 unless the count is the draw's own.
+        """
+        assert payload(dispatch(compat_corpus, "/cards/random", f"q=s:{DRAW_SET_CODE}"))["id"] in {DRAW_A_ID, DRAW_B_ID}
+
+        remove_draw_card(DRAW_B_ID)
+        drawn = [payload(dispatch(compat_corpus, "/cards/random", f"q=s:{DRAW_SET_CODE}")).get("id") for _ in range(20)]
+        assert drawn == [DRAW_A_ID] * 20
+
+        remove_draw_card(DRAW_A_ID)
+        assert dispatch(compat_corpus, "/cards/random", f"q=s:{DRAW_SET_CODE}").status == falcon.HTTP_404
+
+    @pytest.mark.usefixtures("multi_entry_query_cache")
+    def test_repeated_draws_are_not_all_the_same_card(self, compat_corpus: APIResource):
         """The draw's SQL text and parameters never vary, so a memoized result would pin one card.
 
-        The query cache holds a single entry when caching is off, which is how the suite runs — the
-        count query and the draw evict each other and the bug hides. So this installs the
-        multi-entry cache production has. Twenty draws over a corpus of at least three cards
-        collide on one id with probability below (1/3)**19, so one distinct id here means the
-        result was replayed rather than redrawn.
+        Twenty draws over a corpus of at least three cards collide on one id with probability below
+        (1/3)**19, so one distinct id here means the result was replayed rather than redrawn.
         """
-        monkeypatch.setattr(
-            compat_corpus,
-            "_query_cache",
-            GenerationCache(factory=lambda: LRUCache(maxsize=1_000), generation=compat_corpus.app_context.cache_generation),
-        )
         drawn = {payload(dispatch(compat_corpus, "/cards/random"))["id"] for _ in range(20)}
         assert len(drawn) > 1
 

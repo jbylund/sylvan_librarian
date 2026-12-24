@@ -746,7 +746,7 @@ class ScryfallCardsRoutes:
         """
         with self.app_context.reader_pool.connection() as conn, conn.cursor() as cursor:
             db_utils.set_statement_timeout(cursor, 10_000)
-            cursor.execute(query, params)
+            cursor.execute(query, {k: db_utils.maybe_json(v) for k, v in params.items()})
             return [dict(row) for row in cursor.fetchall()]
 
     def _engine_for_lookup(self) -> object | None:
@@ -1587,23 +1587,17 @@ class ScryfallCardsRoutes:
         if falcon_response is not None:
             falcon_response.set_header("Cache-Control", "no-store")
 
-        # Two statements rather than ORDER BY random(): the count is deterministic, so it can go
-        # through the cache, and the offset scan stops as soon as it has one row where a sort would
-        # order the whole match set to throw all but one away.
-        matched = self._run_query(
-            query=f"SELECT count(1) AS total FROM magic.cards AS card WHERE {where}",
-            params=params,
-            explain=False,
-        )["result"][0]["total"]
-        if not matched:
-            return self._scryfall_respond(falcon_response, not_found_error(_NO_MATCH_DETAILS), pretty=is_pretty)
-
+        # One statement, so the count and the draw see the same snapshot: a count taken before an
+        # import, or cached from before it, can be more than the cards that match now, and an offset
+        # past the last of them is a 404 for a query with matches. The subquery does not depend on
+        # the row, so it runs once and random() with it. An offset rather than ORDER BY random(),
+        # which would sort the whole match set to throw all but one row away.
         rows = self._run_uncached(
             query=(
                 f"SELECT {_CARD_COLUMNS} FROM magic.cards AS card WHERE {where} "
-                "OFFSET floor(random() * %(matched)s)::bigint LIMIT 1"
+                f"OFFSET (SELECT floor(random() * count(1))::bigint FROM magic.cards AS card WHERE {where}) LIMIT 1"
             ),
-            params={**params, "matched": matched},
+            params=params,
         )
         if not rows:
             return self._scryfall_respond(falcon_response, not_found_error(_NO_MATCH_DETAILS), pretty=is_pretty)

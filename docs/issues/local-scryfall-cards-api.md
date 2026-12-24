@@ -127,10 +127,9 @@ layers assume away.
 - `CachingMiddleware` would have pinned one card as "the" random card for the whole generation. The
   response sets `Cache-Control: no-store`.
 
-Worth recording because the test that catches this **passes on a buggy implementation under the
-default suite settings**: with caching off, `_query_cache` holds one entry, so the count query and
-the draw evict each other and the bug hides. The test installs the multi-entry cache production has
-before drawing.
+The count the offset is drawn from is a subquery of the draw, so it is not cached either. Counted in
+a statement of its own, it could be more than the cards still matching once an import had landed, and
+an offset past the last of them answered a 404 for a query with matches.
 
 ## Known divergences
 
