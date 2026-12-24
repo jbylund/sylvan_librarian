@@ -219,6 +219,35 @@ def test_explain_color_dedup_and_names(parse_query, query_str: str, expected_exp
     assert parsed_query.to_human_explanation() == expected_explanation
 
 
+@pytest.mark.parametrize(
+    argnames=["query_str", "expected_explanation"],
+    argvalues=[
+        # All five keywords read one column; the keyword picks the status being checked (#1131).
+        ("f:commander", "it's legal in commander"),
+        ("f=commander", "it's legal in commander"),
+        ("format:commander", "it's legal in commander"),
+        ("format=commander", "it's legal in commander"),
+        ("legal:commander", "it's legal in commander"),
+        ("legal=commander", "it's legal in commander"),
+        ("banned:commander", "it's banned in commander"),
+        ("banned=commander", "it's banned in commander"),
+        ("restricted:vintage", "it's restricted in vintage"),
+        ("restricted=vintage", "it's restricted in vintage"),
+        # Keywords are case-insensitive, and format codes still expand.
+        ("BANNED:commander", "it's banned in commander"),
+        ("RESTRICTED=v", "it's restricted in Vintage"),
+        # Negation and mixed statuses
+        ("-banned:commander", "not (it's banned in commander)"),
+        ("banned:legacy format:modern", "it's banned in legacy and it's legal in modern"),
+        ("f:vintage restricted:vintage", "it's legal in vintage and it's restricted in vintage"),
+    ],
+)
+def test_explain_legality_status(parse_query, query_str: str, expected_explanation: str) -> None:
+    """The explanation names the status the typed keyword searches for, not always "legal"."""
+    parsed_query = parse_query(query_str)
+    assert parsed_query.to_human_explanation() == expected_explanation
+
+
 def test_explain_format_expansion(parse_query) -> None:
     """Test format code expansion."""
     test_cases = [
