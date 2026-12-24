@@ -11,11 +11,12 @@ import time
 
 import docker
 import docker.errors
-import orjson
 import psycopg
 import psycopg.conninfo
 import psycopg.types.json
 import psycopg_pool
+
+from api.utils import jsonlib
 
 logger = logging.getLogger(__name__)
 CONFLICT = 409
@@ -249,11 +250,6 @@ def maybe_json(v: object) -> object:
     return v
 
 
-def orjson_dumps(obj: object) -> str:
-    """Dump an object to a string using orjson."""
-    return orjson.dumps(obj).decode("utf-8")
-
-
 # Register for dumping (adapting Python -> DB)
-psycopg.types.json.set_json_dumps(dumps=orjson_dumps)
-psycopg.types.json.set_json_loads(loads=orjson.loads)
+psycopg.types.json.set_json_dumps(dumps=jsonlib.dumps_str)
+psycopg.types.json.set_json_loads(loads=jsonlib.loads)

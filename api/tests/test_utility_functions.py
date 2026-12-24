@@ -26,7 +26,15 @@ def test_can_serialize_invalid_objects() -> None:
     # Test with non-serializable objects
     assert can_serialize(object()) is False
     assert can_serialize(lambda x: x) is False
-    assert can_serialize({1, 2, 3}) is False
+    assert can_serialize({"nested": [object()]}) is False
+
+
+def test_can_serialize_accepts_sets() -> None:
+    """The JSON backend writes a set as an array, so a set local is attached to error reports.
+
+    The previous backend (orjson) refused sets; this is the one deliberate widening of what counts as serializable.
+    """
+    assert can_serialize({1, 2, 3}) is True
 
 
 def test_can_serialize_large_objects() -> None:

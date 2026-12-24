@@ -18,13 +18,13 @@ from unittest.mock import patch
 
 import falcon
 import falcon.testing
-import orjson
 import pytest
 from psycopg.types.json import Jsonb
 
 from api.parsing.set_groups import release_group, replace_set_groups
 from api.settings import settings
 from api.tests.helpers import make_raw_card
+from api.utils import jsonlib
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -118,7 +118,7 @@ def payload(resp: falcon.Response) -> dict:
     """Decode a response body regardless of whether it was set as media or as text."""
     if resp.media is not None:
         return resp.media
-    return orjson.loads(resp.render_body())
+    return jsonlib.loads(resp.render_body())
 
 
 def searched(api: APIResource, query: str) -> set[str]:
