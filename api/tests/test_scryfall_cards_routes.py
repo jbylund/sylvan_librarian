@@ -1868,6 +1868,43 @@ class TestNamed:
         assert resp.status == falcon.HTTP_404
         assert payload(resp)["code"] == "not_found"
 
+    @pytest.mark.usefixtures("engine_enabled")
+    @pytest.mark.parametrize("query_string", ["exact=compat+bolt", "exact=Compat+Aberration", f"exact=Compat+Bolt&set={SET_CODE}"])
+    def test_an_exact_match_is_rendered_from_the_row_that_matched(self, compat_corpus: APIResource, monkeypatch, query_string):
+        """An engine hit returns the by-id object without another lookup or a SQL query."""
+        with monkeypatch.context() as patch:
+            by_id = Mock(wraps=compat_corpus._cards_by_ids)
+            sql = Mock(wraps=compat_corpus._fetch_one_card)
+            patch.setattr(compat_corpus, "_cards_by_ids", by_id)
+            patch.setattr(compat_corpus, "_fetch_one_card", sql)
+            body = payload(dispatch(compat_corpus, "/cards/named", query_string))
+            by_id.assert_not_called()
+            sql.assert_not_called()
+        assert body == payload(dispatch(compat_corpus, f"/cards/{body['id']}"))
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            None,
+            {"name": "Compat Bolt"},
+            {"scryfall_id": BOLT_ID},
+            {"scryfall_id": BOLT_ID, "name": "Compat Bolt", "multiverse_ids": 1},
+            RuntimeError("store unavailable"),
+        ],
+        ids=["miss", "missing-id", "missing-name", "unrenderable", "error"],
+    )
+    def test_an_exact_match_the_engine_cannot_give_falls_back_to_sql(self, compat_corpus: APIResource, monkeypatch, answer):
+        """A failed lookup, an unusable row and a miss each leave the name to Postgres."""
+        engine = Mock()
+        engine.exact_card_by_name.side_effect = [answer]
+        sql = Mock(wraps=compat_corpus._fetch_one_card)
+        monkeypatch.setattr(compat_corpus, "_engine_for_lookup", lambda: engine)
+        monkeypatch.setattr(compat_corpus, "_fetch_one_card", sql)
+        body = payload(dispatch(compat_corpus, "/cards/named", "exact=Compat+Bolt"))
+        sql.assert_called_once()
+        assert body["id"] == BOLT_ID
+        assert body["name"] == "Compat Bolt"
+
     def test_exact_matches_one_face_of_a_multi_face_card(self, compat_corpus: APIResource):
         body = payload(dispatch(compat_corpus, "/cards/named", "exact=Compat+Aberration"))
         assert body["id"] == DELVER_ID

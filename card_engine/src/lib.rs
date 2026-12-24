@@ -4522,8 +4522,8 @@ impl<'a> FuzzyRace<'a> {
 /// `name_best` has to re-run a miss as a full scan. Here both sides are collated. A whole-name key
 /// IS the indexed string, and a FACE key is a prefix or a suffix of it (the `" // "` join is
 /// non-alphanumeric, so it collates away and `collate(front) + collate(back)` is exactly the
-/// indexed string) -- either way the needle is a contiguous window of what was indexed. `name_best`
-/// keeps the second pass anyway, belt to braces; it costs a 404 and never an answer.
+/// indexed string) -- either way the needle is a contiguous window of what was indexed. So
+/// `name_best` takes these candidates as the whole answer, and a needle they miss is a miss.
 fn name_scan_candidates(data: &Archived<CardData>, needle: &str) -> Vec<u32> {
     let idx = &data.indexes.name_trigram;
     // APPLICABILITY CHECK, the same shape every other index gets (`sort_perms::order` length-checks
@@ -4722,22 +4722,15 @@ pub(crate) fn collection_name_match(data: &Archived<CardData>, folded: &str, set
 
 /// The shared scan behind both name surfaces: the best `(cid, pid)` for `folded` under `scope`.
 ///
-/// TWO PASSES, and the second is a full scan. On the sibling branch this arrived from, it is the
-/// CORRECTNESS path: there `name_trigram` is built over `card_name_folded` while the comparison is
-/// COLLATED, so `limduls vault` shares no trigram with the `lim-dul's vault` it matches and
-/// narrowing alone would 404 exactly the spellings the collated comparison was added to accept.
+/// ONE PASS, because `name_trigram` is built over the COLLATED name (`build_trigram_index(..,
+/// collated_name_of)`) and every key `name_key_tier` reads is a contiguous window of it: the
+/// argument is written out over `name_scan_candidates`, which still hands back every card where the
+/// index cannot answer (a key under three bytes, a non-ASCII one, a store without the index).
 ///
-/// ON THIS BRANCH THE INDEX IS ALREADY COLLATED (`build_trigram_index(.., collated_name_of)`), so
-/// the narrowing is sound for these lookups on its own -- the argument is written out over
-/// `name_scan_candidates`. The second pass is kept anyway, identical to the sibling's, so the two
-/// branches carry one spelling of this function between them; here it costs a 404 the extra scan
-/// and can never change an answer.
-///
-/// WHAT IT LEAVES THERE AND NOT HERE: two DISTINCT cards whose folded names collate alike but are
-/// spelled differently (`Lightning Bolt` and a hypothetical `Lightning-Bolt`) reach the narrowed
-/// pass separately when the index is folded, so the lower-ranked one can answer. A collated index
-/// files both under the same windows, which is the archive-format change that branch names and
-/// this one already carries.
+/// AN INDEX OVER THE FOLDED NAME WOULD NEED A SECOND, FULL SCAN on a miss, and the sibling branch
+/// this arrived from has one: there `limduls vault` shares no trigram with the `lim-dul's vault` it
+/// matches. Here that pass could only confirm the miss, at the price of collating every card's name
+/// against the needle -- for each not_found entry of a collection, and for every flavor name.
 fn name_best(
     data: &Archived<CardData>,
     folded: &str,
@@ -4750,28 +4743,11 @@ fn name_best(
     if needle.is_empty() {
         return None;
     }
-    let candidates = name_scan_candidates(data, folded);
-    let narrowed = candidates.len() < data.cards.len();
-    let best = name_best_over(data, candidates.into_iter(), &needle, set_code, scope);
-    if best.is_none() && narrowed {
-        return name_best_over(data, 0..data.cards.len() as u32, &needle, set_code, scope);
-    }
-    best
-}
-
-/// `name_best`'s inner loop over one candidate set. `needle` is already collated.
-fn name_best_over(
-    data: &Archived<CardData>,
-    candidates: impl Iterator<Item = u32>,
-    needle: &str,
-    set_code: Option<&str>,
-    scope: NameScope,
-) -> Option<(usize, usize)> {
     let mut best: Option<(u8, f32, usize, usize)> = None;
-    for cid in candidates {
+    for cid in name_scan_candidates(data, folded) {
         let cid = cid as usize;
         let stored = folded_name(&data.cards[cid], &data.strings);
-        let Some(tier) = name_key_tier(stored, needle, scope) else { continue };
+        let Some(tier) = name_key_tier(stored, &needle, scope) else { continue };
         // `named?exact=` never answers an art-series card (see `ART_SERIES_LAYOUT`). A collection
         // identifier is not measured and keeps them.
         if scope == NameScope::Exact && is_art_series(data, cid) {

@@ -1613,31 +1613,28 @@ class ScryfallCardsRoutes:
         return to_scryfall_card(sql_row_to_engine_row(rows[0])) if rows else None
 
     def _engine_exact_name(self, folded: str, set_code: str | None) -> dict[str, Any] | None:
-        """The exact-name match from the engine, or None when it cannot answer.
+        """The card an exact name resolves to, from the engine, or None when it cannot answer.
 
         Args:
             folded: The accent-folded, lowercased name.
             set_code: Restrict to this set, or None for any.
 
         Returns:
-            `{"scryfall_id", "card_name"}` for the best match, or None to fall back to SQL.
+            The card object for the best match, or None to fall back to SQL.
         """
         engine = self._engine_for_lookup()
         if engine is None:
             return None
         try:
             row = engine.exact_card_by_name(folded, set_code, list(CARD_OBJECT_FIELDS))
-        # Any engine failure falls back to SQL; it never 500s.
+            # The lookup already has the whole printing. The renderer defaults missing keys
+            # to empty strings, so leave incomplete matches to the same SQL fallback as misses.
+            if not row or not row.get("scryfall_id") or not row.get("name"):
+                return None
+            return to_scryfall_card(row)
         except Exception:
             logger.exception("Engine exact name match failed, falling back to SQL")
             return None
-        if row is None:
-            return None
-        # Outside the except ON PURPOSE: a missing key is a SHAPE mismatch between this call and
-        # CARD_OBJECT_FIELDS, not an engine that cannot answer, and swallowing it would turn the
-        # fast path into a permanent silent fallback. See _fuzzy_similarity_candidate, where
-        # exactly that happened.
-        return {"scryfall_id": row["scryfall_id"], "card_name": row["name"]}
 
     def _card_by_illustration_id(self, illustration_id: str) -> dict[str, Any] | None:
         """Return the best printing carrying an illustration id.
@@ -2037,11 +2034,7 @@ class ScryfallCardsRoutes:
             # last by-name lookup still answering from SQL, and it is the one a scan hurts most:
             # `named?exact=` is a single-card fetch that walked all ~31,700 folded names. It takes
             # the FOLDED needle and collates it itself, so the two paths cannot collate differently.
-            card = None
-            chosen = self._engine_exact_name(params["folded"], params.get("set_code"))
-            if chosen is not None:
-                found = self._cards_by_ids([str(chosen["scryfall_id"])])
-                card = found[0] if found else None
+            card = self._engine_exact_name(params["folded"], params.get("set_code"))
             if card is None:
                 card = self._fetch_one_card(
                     " AND ".join(clauses),

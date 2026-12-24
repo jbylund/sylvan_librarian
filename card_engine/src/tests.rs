@@ -14889,9 +14889,16 @@ fn name_lookups_agree_with_and_without_the_trigram_index() {
             "delver of secrets // insectile aberration",
             "shock",
             // Punctuated, so a COLLATED needle for it (`limduls vault`) shares no trigram with the
-            // stored spelling and the narrowed pass finds nothing -- the case the full-scan
-            // fallback in `name_best` exists for, and the one this test has to reach.
+            // stored spelling. `name_best` has no second scan to fall back on, so what finds this
+            // card is the index being built over the COLLATED name.
             "lim-dul's vault",
+            // Its name has more than two parts, so it is keyed on the whole and on no part.
+            "who // what // when // where // why",
+            // Faces whose collated keys are under one trigram, at one byte and at two.
+            "+2 mace // x",
+            "b.o // !",
+            // A letter with no ASCII fold, which the index files as its bytes.
+            "smørbrød // øl",
         ];
         let mut cards = Vec::new();
         for (i, name) in names.iter().enumerate() {
@@ -14899,7 +14906,13 @@ fn name_lookups_agree_with_and_without_the_trigram_index() {
             c.card_name_lower = InlineStr::from_str(name);
             cards.push(c);
         }
-        store_of(cards, &[1, 1, 1, 1, 1], vocab)
+        let counts = vec![1; cards.len()];
+        let mut data = store_of(cards, &counts, vocab);
+        // One set per card, so a set filter can also exclude the card a needle names.
+        for (pid, printing) in data.printings.iter_mut().enumerate() {
+            printing.card_set_code = InlineStr::from_str(&format!("s{pid}"));
+        }
+        data
     };
     // `store_of` does not build `name_trigram`, so this one takes the full-scan path.
     let scan_data = fixture();
@@ -14925,25 +14938,45 @@ fn name_lookups_agree_with_and_without_the_trigram_index() {
         "no such card",
         "li", // under 3 bytes: the index has nothing to say and both sides scan
         // COLLATED spellings. Each of these matches a card whose stored folded name shares no
-        // trigram with it, so the narrowed side reaches its answer only through the full-scan
-        // fallback -- and an unnarrowed side that quietly disagreed would be the bug.
+        // trigram with it, so an index over the folded name would answer nothing here.
         "limduls vault",
         "limdulsvault",
         "lim-duls vault",
         "lightningbolt",
         "lightning-bolt",
         "delverofsecrets",
+        "delver of secrets // insectile aberration",
+        // Across the join: every window is in the index, and it is still no card's name.
+        "secrets insectile",
+        "whowhatwhenwherewhy",
+        "what",
+        "+2 mace",
+        "x",
+        "bo",
+        "!",
+        "smørbrød",
+        "øl",
     ] {
-        assert_eq!(
-            exact_name_match(scan, needle, None),
-            exact_name_match(idx, needle, None),
-            "exact_name_match disagrees for {needle:?}"
-        );
-        assert_eq!(
-            collection_name_match(scan, needle, None),
-            collection_name_match(idx, needle, None),
-            "collection_name_match disagrees for {needle:?}"
-        );
+        for set in [None, Some("s0"), Some("S1"), Some("s4"), Some("zzz")] {
+            assert_eq!(
+                exact_name_match(scan, needle, set),
+                exact_name_match(idx, needle, set),
+                "exact_name_match disagrees for {needle:?} in {set:?}"
+            );
+            assert_eq!(
+                collection_name_match(scan, needle, set),
+                collection_name_match(idx, needle, set),
+                "collection_name_match disagrees for {needle:?} in {set:?}"
+            );
+        }
+    }
+    // Agreement alone would pass if both sides missed, so the needles only the collated index can
+    // reach are pinned to their cards as well.
+    for (needle, cid) in
+        [("limduls vault", 4), ("whowhatwhenwherewhy", 5), ("2mace", 6), ("x", 6), ("bo", 7), ("smørbrød", 8), ("øl", 8)]
+    {
+        assert_eq!(exact_name_match(idx, needle, None).map(|(cid, _)| cid), Some(cid), "{needle:?}");
+        assert_eq!(collection_name_match(idx, needle, None).map(|(cid, _)| cid), Some(cid), "{needle:?}");
     }
     for words in [vec!["lightning".to_owned()], vec!["of".to_owned(), "secrets".to_owned()], vec!["zzz".to_owned()]] {
         assert_eq!(
