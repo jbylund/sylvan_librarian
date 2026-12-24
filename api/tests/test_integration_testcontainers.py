@@ -9,7 +9,6 @@ import time
 import uuid
 from typing import TYPE_CHECKING
 
-import orjson
 import pytest
 
 from api.admin_resource import AdminContext
@@ -18,6 +17,7 @@ from api.app_context import AppContext
 from api.enums import CardOrdering, ResponseShape, SortDirection
 from api.tests.helpers import search_kwargs
 from api.tests.support import override_attr
+from api.utils import jsonlib
 from card_engine import QueryEngine
 
 if TYPE_CHECKING:
@@ -563,7 +563,7 @@ class TestContainerIntegration:
                 cursor.execute(
                     "UPDATE magic.cards SET raw_card_blob = raw_card_blob || %s::jsonb,"
                     " card_compat_blob = card_compat_blob || %s::jsonb, price_usd = 1.0 WHERE card_name = %s",
-                    (orjson.dumps(blob).decode(), orjson.dumps(blob).decode(), name),
+                    (jsonlib.dumps_str(blob), jsonlib.dumps_str(blob), name),
                 )
             conn.commit()
 
@@ -607,8 +607,8 @@ class TestContainerIntegration:
                         "UPDATE magic.cards SET raw_card_blob = %s::jsonb, card_compat_blob = %s::jsonb, price_usd = %s"
                         " WHERE card_name = %s",
                         (
-                            orjson.dumps(row["raw_card_blob"]).decode(),
-                            orjson.dumps(row["card_compat_blob"]).decode(),
+                            jsonlib.dumps_str(row["raw_card_blob"]),
+                            jsonlib.dumps_str(row["card_compat_blob"]),
                             row["price_usd"],
                             row["card_name"],
                         ),
