@@ -15017,6 +15017,132 @@ fn a_lang_query_answers_the_foreign_printing_itself() {
     assert_eq!(u128::from(page[0].1.scryfall_id), 2, "the annex row, not the canonical one");
 }
 
+/// A regex on a card outside the required language cannot exhaust the budget.
+/// Use the small limit from `regex_backtrack_exhaustion_surfaces_as_match_failure`
+/// to make both the skipped and required evaluations deterministic.
+#[test]
+fn language_walk_checks_regex_limits_only_when_the_row_is_needed() {
+    use crate::filter::{clear_regex_match_failed, take_regex_match_failed};
+    let (mut data, en, fr) = bilingual_store();
+    data.cards[0].card_name_lower = InlineStr::from_str(&format!("{}c", "a".repeat(40)));
+    data.foreign[0].card_set_code = InlineStr::from_str("abc");
+    let regex = fancy_regex::RegexBuilder::new("(?i)(?=a)(a+)+b").backtrack_limit(8).build().unwrap();
+    let in_set = FilterExpr::TextExact { field: TextField::SetCode, op: CmpOp::Eq, value: "abc".to_owned() };
+    let condition = FilterExpr::Or(vec![in_set, FilterExpr::TextRegex { field: TextField::NameLower, regex }]);
+    let french = FilterExpr::LangMatch { value: "fr".to_owned(), vid: Some(fr), any: false };
+    let english = FilterExpr::LangMatch { value: "en".to_owned(), vid: Some(en), any: false };
+    let run = |data: &CardData, filter: FilterExpr| {
+        let bytes = rkyv::to_bytes::<Error>(data).unwrap();
+        let archive = rkyv::access::<Archived<CardData>, Error>(&bytes).unwrap();
+        let params = QueryParams::from_strs("card", "default", "name", "asc", 10, 0);
+        clear_regex_match_failed();
+        let (_, page) = run_query_widened(archive, &params, &filter);
+        let ids = page.iter().map(|(_, p)| u128::from(p.scryfall_id)).collect::<Vec<_>>();
+        (ids, take_regex_match_failed().is_some())
+    };
+
+    // Only the French printing satisfies the set test. The English one needs the regex.
+    let nested = |lang| FilterExpr::And(vec![FilterExpr::And(vec![condition.clone(), lang]), FilterExpr::True]);
+    assert_eq!(run(&data, nested(french.clone())), (vec![2], false));
+    assert!(run(&data, nested(english)).1);
+
+    // Without a required language, a single foreign match needs no canonical slot ranking.
+    // With two matches, ranking evaluates the language-relaxed filter on the English row.
+    let either = FilterExpr::Or(vec![french, FilterExpr::LangMatch { value: "ko".to_owned(), vid: None, any: false }]);
+    let unpinned = FilterExpr::And(vec![either, condition]);
+    assert_eq!(run(&data, unpinned.clone()), (vec![2], false));
+    let mut other = stub_printing(3, 3, None);
+    other.compat.lang_id = fr;
+    other.card_set_code = InlineStr::from_str("abc");
+    data.foreign.push(other);
+    data.foreign_offsets = vec![0, 2];
+    data.indexes.foreign_to_card = build_printing_to_card(&data.foreign_offsets);
+    data.indexes.foreign_langs = build_lang_index(&data.foreign, &data.coll_vocab);
+    assert!(run(&data, unpinned).1);
+}
+
+#[test]
+fn pinned_language_keeps_the_first_printing_on_a_shared_artwork_tie() {
+    let (mut data, _, fr) = bilingual_store();
+    data.printings[0].compat.lang_id = fr;
+    data.foreign[0].illustration_id = data.printings[0].illustration_id;
+    data.foreign[0].prefer_score = data.printings[0].prefer_score;
+    data.indexes.langs = build_lang_index(&data.printings, &data.coll_vocab);
+    assign_foreign_artwork_groups(&mut data.foreign, &data.foreign_offsets, &data.printings, &data.offsets);
+    let bytes = rkyv::to_bytes::<Error>(&data).unwrap();
+    let archive = rkyv::access::<Archived<CardData>, Error>(&bytes).unwrap();
+    let filter = FilterExpr::LangMatch { value: "fr".to_owned(), vid: Some(fr), any: false };
+    for (mode, expected) in [("printing", vec![1, 2]), ("card", vec![1]), ("artwork", vec![1])] {
+        let params = QueryParams::from_strs(mode, "default", "name", "asc", 10, 0);
+        let (total, page) = run_query_widened(archive, &params, &filter);
+        assert_eq!(total, expected.len(), "{mode}");
+        assert_eq!(page.iter().map(|(_, p)| u128::from(p.scryfall_id)).collect::<Vec<_>>(), expected, "{mode}");
+    }
+}
+
+#[test]
+fn mandatory_language_survives_the_search_routes_nested_defaults() {
+    let ja = FilterExpr::LangMatch { value: "ja".to_owned(), vid: Some(1), any: false };
+    let any = FilterExpr::LangMatch { value: "any".to_owned(), vid: None, any: true };
+    let nested = FilterExpr::And(vec![FilterExpr::And(vec![any.clone(), ja.clone()]), FilterExpr::True]);
+    assert_eq!(nested.required_lang_value(), Some("ja"));
+    assert_eq!(any.required_lang_value(), None);
+    assert_eq!(FilterExpr::Not(Box::new(nested.clone())).required_lang_value(), None);
+    assert_eq!(FilterExpr::Or(vec![nested, FilterExpr::True]).required_lang_value(), None);
+}
+
+/// The full walk is the reference. Wrapping a language in OR false keeps its truth table
+/// (and the relaxed scope) but removes the top-level language constraint.
+#[test]
+fn pinned_language_walk_preserves_printing_order_and_page_boundaries() {
+    let mut vocab = VocabInterner::new();
+    for code in ["en", "fr", "ko"] {
+        vocab.intern(code.to_owned()).unwrap();
+    }
+    let cards = (1..=128).map(|id| stub_card(id, 0, &[], &mut vocab)).collect();
+    let mut data = store_of(cards, &[2; 128], vocab);
+    let lang_id = |lang| coll_ids_in(&data.coll_vocab, &[lang])[0];
+    let (en, fr, ko) = (lang_id("en"), lang_id("fr"), lang_id("ko"));
+    // Canonical-only, foreign-only and mixed matches, with one sparse language.
+    data.foreign_offsets = vec![0];
+    for cid in 0..128 {
+        data.printings[2 * cid].compat.lang_id = if cid == 2 { ko } else { en };
+        data.printings[2 * cid + 1].compat.lang_id = if cid % 3 == 0 { fr } else { en };
+        if cid % 4 != 0 {
+            for lang in [fr, if cid == 2 || cid == 19 { ko } else { fr }] {
+                let id = 1000 + data.foreign.len() as u128;
+                let mut row = stub_printing(id, id, Some(1.0));
+                row.compat.lang_id = lang;
+                data.foreign.push(row);
+            }
+        }
+        data.foreign_offsets.push(data.foreign.len() as u32);
+    }
+    assign_foreign_artwork_groups(&mut data.foreign, &data.foreign_offsets, &data.printings, &data.offsets);
+    data.indexes.langs = build_lang_index(&data.printings, &data.coll_vocab);
+    data.indexes.foreign_langs = build_lang_index(&data.foreign, &data.coll_vocab);
+    data.indexes.foreign_to_card = build_printing_to_card(&data.foreign_offsets);
+    let bytes = rkyv::to_bytes::<Error>(&data).unwrap();
+    let a = rkyv::access::<Archived<CardData>, Error>(&bytes).unwrap();
+    for (code, vid) in [("en", Some(en)), ("fr", Some(fr)), ("ko", Some(ko)), ("zzz", None)] {
+        let pin = FilterExpr::LangMatch { value: code.to_owned(), vid, any: false };
+        let scan = FilterExpr::Or(vec![pin.clone(), FilterExpr::Not(Box::new(FilterExpr::True))]);
+        assert!(scan.required_lang_value().is_none());
+        for mode in ["card", "printing", "artwork"] {
+            for prefer in ["default", "oldest", "newest"] {
+                for (limit, offset) in [(500, 0), (1, 0), (7, 5), (5, 70), (3, 400)] {
+                    let params = QueryParams::from_strs(mode, prefer, "released", "asc", limit, offset);
+                    let run = |filter: &FilterExpr| {
+                        let (total, page) = run_query_widened(a, &params, filter);
+                        (total, page.iter().map(|(_, p)| u128::from(p.scryfall_id)).collect::<Vec<_>>())
+                    };
+                    assert_eq!(run(&pin), run(&scan), "{code} {mode} {prefer} {limit} {offset}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn include_multilingual_rolls_up_to_the_canonical_row() {
     let (data, _, _) = bilingual_store();

@@ -2158,21 +2158,14 @@ impl FilterExpr {
         }
     }
 
-    /// A language every match MUST carry, when the filter pins one: a `LangMatch` that is the
-    /// whole filter or a direct conjunct of a top-level `And`. Conjuncts only — under `Or` or
-    /// `Not` a language constrains nothing on its own, and several conjuncts can only tighten,
-    /// so answering with the FIRST is a sound (superset) narrowing either way. `lang:any`
-    /// requires nothing.
+    /// A language every matching printing must carry. The search route wraps the user's
+    /// filter in ANDs to exclude extras and variations. A required language stays required
+    /// through each of those wrappers. Never descend into OR or NOT.
     pub(crate) fn required_lang_value(&self) -> Option<&str> {
-        fn leaf(f: &FilterExpr) -> Option<&str> {
-            match f {
-                FilterExpr::LangMatch { value, any: false, .. } => Some(value.as_str()),
-                _ => None,
-            }
-        }
         match self {
-            FilterExpr::And(children) => children.iter().find_map(leaf),
-            other => leaf(other),
+            FilterExpr::LangMatch { value, any: false, .. } => Some(value),
+            FilterExpr::And(children) => children.iter().find_map(Self::required_lang_value),
+            _ => None,
         }
     }
 
