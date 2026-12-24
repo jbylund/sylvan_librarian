@@ -469,15 +469,14 @@ pub(crate) fn str_at(strings: &AStrings, id: u32) -> Option<&str> {
 /// An unclosed `(` — which no real card carries, and which `o:/\(/`'s zero
 /// rows says Scryfall does not leave standing either — strips to the end.
 pub(crate) fn strip_reminder_text(text: &str) -> std::borrow::Cow<'_, str> {
-    strip_delimited(text, b'(', ')')
+    // A reminder on its own line leaves that line empty. On Scryfall all 61
+    // Room printings with a separate reminder match `t:room o:/^$/` (2026-12-24).
+    strip_delimited(text, b'(', ')', |b| matches!(b, b' ' | b'\t'))
 }
 
-/// Remove every `open … close` run and the whitespace immediately before it.
-///
-/// The one walk behind [`strip_reminder_text`] (parentheses) and the cleaved text of
-/// [`searchable_oracle_text`] (square brackets) — Scryfall removes both the same way, down to
-/// which side's space goes.
-fn strip_delimited(text: &str, open: u8, close: char) -> std::borrow::Cow<'_, str> {
+/// Remove each delimited run and the preceding whitespace selected by `trim`.
+/// Reminder text keeps line breaks. Cleave keeps its original whitespace rule.
+fn strip_delimited(text: &str, open: u8, close: char, trim: impl Fn(u8) -> bool) -> std::borrow::Cow<'_, str> {
     if !text.as_bytes().contains(&open) {
         return std::borrow::Cow::Borrowed(text);
     }
@@ -496,7 +495,7 @@ fn strip_delimited(text: &str, open: u8, close: char) -> std::borrow::Cow<'_, st
         // ASCII bytes compare true here, and every byte of a multi-byte UTF-8
         // sequence is >= 0x80, so `start` always lands on a char boundary.
         let mut start = i;
-        while start > kept && bytes[start - 1].is_ascii_whitespace() {
+        while start > kept && trim(bytes[start - 1]) {
             start -= 1;
         }
         out.push_str(&text[kept..start]);
@@ -564,7 +563,7 @@ pub(crate) fn searchable_oracle_text(oracle_text: &str) -> String {
         return printed;
     }
     let unbracketed: String = printed.chars().filter(|c| !matches!(c, '[' | ']')).collect();
-    let cleaved = strip_delimited(&printed, b'[', ']');
+    let cleaved = strip_delimited(&printed, b'[', ']', |b| b.is_ascii_whitespace());
     format!("{printed}\n{unbracketed}\n{cleaved}")
 }
 
@@ -13557,7 +13556,10 @@ const ARCHIVE_MAGIC: [u8; 8] = *b"ATCARDS\0";
 //
 // `size_of::<AOracleCard>` moves on the third, so the header catches a stale archive on its own;
 // the constant moves so the reasons are written down.
-const ARCHIVE_FORMAT_VERSION: u32 = 2026090802;
+//
+// 2026122402 — A reminder on its own line leaves an empty line in the indexed
+// oracle text. Rebuild older stores so regex searches see those line breaks too.
+const ARCHIVE_FORMAT_VERSION: u32 = 2026122402;
 const ARCHIVE_HEADER_LEN: usize = 16;
 
 fn archive_header() -> [u8; ARCHIVE_HEADER_LEN] {

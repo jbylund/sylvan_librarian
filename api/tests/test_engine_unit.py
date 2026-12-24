@@ -1497,6 +1497,32 @@ class TestRouterDispatchScope:
         assert checked, "no query in PLANE_QUERIES acquired through a plane or candidate list"
 
 
+def test_room_reminder_preserves_an_empty_searchable_line(fresh_engine: Callable[[], QueryEngine]) -> None:
+    """Search the empty line a Room reminder leaves while retaining the original text for display."""
+    ability = "When you unlock this door, manifest dread."
+    reminder = "(You may cast either half. That door unlocks on the battlefield.)"
+    text = f"{ability}\n{reminder}"
+    engine = fresh_engine()
+    engine.reload(
+        [
+            {
+                "card_name": name,
+                "card_name_folded": name.lower(),
+                "type_line": "Enchantment — Room",
+                "oracle_id": str(uuid.uuid4()),
+                "scryfall_id": str(uuid.uuid4()),
+                "oracle_text": rules,
+            }
+            for name, rules in [("Ticket Booth", text), ("Inline", f"{ability} {reminder}"), ("Plain", ability)]
+        ],
+    )
+    total, cards = _run(engine, r"o:/^$/", fields=["name", "oracle_text"])
+    assert total == 1
+    assert cards == [{"name": "Ticket Booth", "oracle_text": text}]
+    assert _run(engine, "o:unlock")[0] == 3
+    assert _run(engine, 'o:"cast either half"')[0] == 0
+
+
 class TestCleaveReadings:
     """A cleave card's `o:` text is three readings, joined by one line break.
 

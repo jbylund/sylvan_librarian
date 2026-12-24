@@ -13825,6 +13825,12 @@ fn strip_reminder_text_matches_scryfalls_measured_rule() {
     // ...and the EMPTY LINE a leading reminder leaves behind stays, which is why the whitespace
     // after the `)` is not eaten: `t:saga o:/^$/` returns 233 — every Saga.
     assert_eq!(strip("(As this Saga enters, add a lore counter.)\nI — Draw a card."), "\nI — Draw a card.");
+    // A Room ends each door's rules with a separate reminder. Its empty line
+    // remains searchable, including when the reminder is indented or internal.
+    assert_eq!(strip("Manifest dread.\n(You may cast either half.)"), "Manifest dread.\n");
+    assert_eq!(strip("A\n \t(one)\n(two)\nB"), "A\n\n\nB");
+    assert_eq!(strip("A\r\n(one)"), "A\r\n");
+    assert_eq!(strip("A\t(one) B"), "A B");
     // Every parenthesized run, not just the trailing one.
     assert_eq!(strip("A (one) B (two) C"), "A B C");
     // Unclosed: no real card carries one, and Scryfall leaves no `(` standing anywhere.
