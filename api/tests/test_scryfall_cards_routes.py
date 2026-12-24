@@ -12,6 +12,7 @@ import copy
 import json
 import uuid
 from typing import TYPE_CHECKING
+from unittest.mock import Mock, call
 from urllib.parse import urlencode
 
 import falcon
@@ -2767,17 +2768,6 @@ class TestPageHydration:
 
     ABSENT_ID = "dededede-3333-4333-8333-dededededede"
 
-    @staticmethod
-    def _recording(engine: object, calls: list[str]) -> object:
-        """The engine behind a proxy that notes each method called on it."""
-
-        class Recorder:
-            def __getattr__(self, name: str) -> object:
-                calls.append(name)
-                return getattr(engine, name)
-
-        return Recorder()
-
     def test_order_repeats_and_misses(self, by_name_paths: APIResource):
         """The cards come back in the order asked, a repeated id repeated and an absent one skipped."""
         ids = [DELVER_ID, TIER_EGO_PT_ID, self.ABSENT_ID, BOLT_ID, DELVER_ID, BEAR_ID]
@@ -2786,21 +2776,27 @@ class TestPageHydration:
         assert cards == [by_name_paths._card_by_scryfall_id(card["id"]) for card in cards]
 
     @pytest.mark.usefixtures("engine_enabled")
-    def test_a_page_is_one_engine_call(self, compat_corpus: APIResource, monkeypatch):
-        calls: list[str] = []
-        engine = self._recording(compat_corpus.app_context.engine, calls)
+    @pytest.mark.parametrize("for_csv", [False, True])
+    def test_a_page_is_one_engine_call(self, compat_corpus: APIResource, monkeypatch, for_csv):
+        engine = Mock(wraps=compat_corpus.app_context.engine)
         monkeypatch.setattr(compat_corpus, "_engine_for_lookup", lambda: engine)
-        assert len(compat_corpus._cards_by_ids([BOLT_ID, BEAR_ID, DELVER_ID])) == 3
-        assert calls == ["cards_by_scryfall_ids"]
+        ids = [BOLT_ID, BEAR_ID, DELVER_ID]
+        fields = routes_module.CSV_CARD_FIELDS if for_csv else routes_module.CARD_OBJECT_FIELDS
+        assert len(compat_corpus._cards_by_ids(ids, for_csv=for_csv)) == len(ids)
+        assert engine.method_calls == [call.cards_by_scryfall_ids(ids, list(fields))]
 
-    def test_an_engine_that_fails_leaves_the_page_to_sql(self, compat_corpus: APIResource, monkeypatch):
-        """The whole page is SQL's, as it is with no engine at all: a failed call serves no partial page."""
-        ids = [DELVER_ID, self.ABSENT_ID, BOLT_ID]
+    @pytest.mark.parametrize("for_csv", [False, True])
+    def test_an_engine_that_fails_leaves_the_page_to_sql(self, compat_corpus: APIResource, monkeypatch, for_csv):
+        """A failed batch must return the same page as SQL alone, including repeated and missing ids."""
+        ids = [DELVER_ID, self.ABSENT_ID, TIER_EGO_PT_ID, BOLT_ID, DELVER_ID]
         monkeypatch.setattr(compat_corpus, "_engine_for_lookup", lambda: None)
-        from_sql = compat_corpus._cards_by_ids(ids)
-        monkeypatch.setattr(compat_corpus, "_engine_for_lookup", object)
-        assert compat_corpus._cards_by_ids(ids) == from_sql
-        assert [card["id"] for card in from_sql] == [DELVER_ID, BOLT_ID]
+        from_sql = compat_corpus._cards_by_ids(ids, for_csv=for_csv)
+        engine = Mock()
+        engine.cards_by_scryfall_ids.side_effect = RuntimeError("store unavailable")
+        monkeypatch.setattr(compat_corpus, "_engine_for_lookup", lambda: engine)
+        assert compat_corpus._cards_by_ids(ids, for_csv=for_csv) == from_sql
+        engine.cards_by_scryfall_ids.assert_called_once()
+        assert [card["id"] for card in from_sql] == [DELVER_ID, TIER_EGO_PT_ID, BOLT_ID, DELVER_ID]
 
 
 class TestAllCards:

@@ -32,6 +32,7 @@ import pytest
 
 from api.card_processing import rarity_text_to_int
 from api.scryfall_compat.objects import _RARITY_BY_INT, CARD_OBJECT_FIELDS
+from api.scryfall_compat.routes import _cards_to_csv
 from api.settings import settings
 from api.tests.helpers import make_raw_card
 from api.utils import jsonlib
@@ -526,3 +527,34 @@ def test_every_route_renders_the_cards_id_object(lane: APIResource, card, route)
     assert not differing, "fields differ from /cards/:id: " + ", ".join(
         f"{field} (route {got.get(field.split()[0])!r}, /cards/:id {want.get(field.split()[0])!r})" for field in differing
     )
+
+
+class TestCsvIsThePagesCardObjects:
+    """`format=csv` fetches fewer fields than JSON, and must render the row the JSON's card renders."""
+
+    @pytest.mark.parametrize("unique", ["cards", "prints", "art"])
+    @pytest.mark.parametrize("include_multilingual", ["false", "true"])
+    def test_a_page_is_the_json_pages_cards(self, lane: APIResource, unique, include_multilingual):
+        query = {"q": f"e:{SET_CODE}", "unique": unique, "include_multilingual": include_multilingual}
+        listed = _one(lane, "/cards/search", query)
+        resp = dispatch(lane, "/cards/search", urlencode(query | {"format": "csv"}))
+        assert len(listed["data"]) >= len(CARDS) - 1  # the ja-only printing may be hidden
+        assert resp.text == _cards_to_csv(listed["data"])
+        assert resp.headers["x-scryfall-has-more"] == str(listed["has_more"]).lower()
+
+    @pytest.mark.parametrize("card", list(CARDS))
+    def test_a_row_is_the_cards_id_object(self, lane: APIResource, card):
+        """Against `/cards/:id` from the engine, so the SQL lane's CSV is not compared with itself."""
+        raw = CARDS[card]()
+        query = {"q": f"e:{SET_CODE} cn:{raw['collector_number']}", "unique": "prints", "include_multilingual": "true"}
+        resp = dispatch(lane, "/cards/search", urlencode(query | {"format": "csv"}))
+        assert resp.text == _cards_to_csv([_reference(lane, raw["id"])])
+
+    @pytest.mark.parametrize(("query", "status"), [({"q": "e:sfynone"}, 404), ({"q": f"e:{SET_CODE}", "page": 9}, 422)])
+    def test_a_page_with_no_cards_is_the_json_error(self, lane: APIResource, query, status):
+        as_csv = dispatch(lane, "/cards/search", urlencode(query | {"format": "csv"}))
+        as_json = dispatch(lane, "/cards/search", urlencode(query))
+        assert as_csv.status == as_json.status
+        assert payload(as_csv) == payload(as_json)
+        assert payload(as_csv)["status"] == status
+        assert as_csv.content_type.startswith("application/json")

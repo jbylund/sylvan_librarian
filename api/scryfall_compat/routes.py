@@ -47,6 +47,7 @@ from api.parsing.nodes import NaryOperatorNode
 from api.scryfall_compat import objects
 from api.scryfall_compat.objects import (
     CARD_OBJECT_FIELDS,
+    CSV_CARD_FIELDS,
     DEFAULT_IMAGE_VERSION,
     MAX_AUTOCOMPLETE_VALUES,
     MAX_COLLECTION_IDENTIFIERS,
@@ -60,6 +61,7 @@ from api.scryfall_compat.objects import (
     not_found_error,
     ruling_object,
     sql_row_to_engine_row,
+    to_csv_card,
     to_scryfall_card,
 )
 from api.scryfall_compat.query_terms import _UUID_V4_RE, SCRYFALL_ONLY_ORDERS, TermPolicyResult, scryfall_term_policy
@@ -1315,7 +1317,7 @@ def _csv_row(card: dict[str, Any]) -> str:
     """One card as its CSV row, without the trailing newline.
 
     Args:
-        card: A Scryfall card object.
+        card: A Scryfall card object, or the part of one `to_csv_card` builds.
 
     Returns:
         The rendered row.
@@ -1664,24 +1666,25 @@ class ScryfallCardsRoutes:
 
         return self._fetch_one_card("illustration_id = %(value)s", {"value": illustration_id})
 
-    def _cards_by_ids(self, scryfall_ids: Sequence[str]) -> list[dict[str, Any]]:
+    def _cards_by_ids(self, scryfall_ids: Sequence[str], *, for_csv: bool = False) -> list[dict[str, Any]]:
         """Fetch cards by scryfall id, preserving the order of the ids given.
 
         Args:
             scryfall_ids: The ids to fetch.
+            for_csv: Build only the keys a CSV row reads (`to_csv_card`), not whole card objects.
 
         Returns:
             The cards, in `scryfall_ids` order; ids that matched nothing are skipped.
         """
         if not scryfall_ids:
             return []
+        fields, build = (CSV_CARD_FIELDS, to_csv_card) if for_csv else (CARD_OBJECT_FIELDS, to_scryfall_card)
         engine = self._engine_for_lookup()
         if engine is not None:
             try:
-                # One call for the whole page: an entry per id, in order, None where the store holds
-                # no such printing.
-                found = engine.cards_by_scryfall_ids(list(scryfall_ids), list(CARD_OBJECT_FIELDS))
-                return [to_scryfall_card(row) for row in found if row]
+                # The engine returns one entry per id in request order, with None for misses.
+                found = engine.cards_by_scryfall_ids(list(scryfall_ids), list(fields))
+                return [build(row) for row in found if row is not None]
             # Hydration failure falls back; it does not 500.
             except Exception:
                 logger.exception("Engine hydration failed, falling back to SQL")
@@ -1694,7 +1697,7 @@ class ScryfallCardsRoutes:
             params={"ids": ",".join(scryfall_ids)},
             explain=False,
         )["result"]
-        by_id = {str(row["scryfall_id"]): to_scryfall_card(sql_row_to_engine_row(row)) for row in rows}
+        by_id = {str(row["scryfall_id"]): build(sql_row_to_engine_row(row)) for row in rows}
         return [by_id[card_id] for card_id in scryfall_ids if card_id in by_id]
 
     # ---------------------------------------------------------------- GET /cards/search
@@ -1892,7 +1895,12 @@ class ScryfallCardsRoutes:
 
         warnings.extend(result.get("warnings") or [])
         total_cards = result["total_cards"]
-        cards = self._cards_by_ids([str(row["scryfall_id"]) for row in result["cards"]])
+        # EXACTLY `csv`, lowercase: `format=CSV` serves JSON on api.scryfall.com (measured
+        # 2026-08-16), so this comparison is deliberately not case-folded -- the mirror image of the
+        # single-card routes, which honour `text`/`image` and ignore `csv`. A `format` a route does
+        # not implement is silently JSON there, never an error.
+        is_csv = format == "csv"
+        cards = self._cards_by_ids([str(row["scryfall_id"]) for row in result["cards"]], for_csv=is_csv)
         if not cards:
             return self._scryfall_respond(
                 falcon_response,
@@ -1930,11 +1938,7 @@ class ScryfallCardsRoutes:
                 page_number + 1,
             )
 
-        # EXACTLY `csv`, lowercase: `format=CSV` serves JSON on api.scryfall.com (measured
-        # 2026-08-16), so this comparison is deliberately not case-folded -- the mirror image of the
-        # single-card routes, which honour `text`/`image` and ignore `csv`. A `format` a route does
-        # not implement is silently JSON there, never an error.
-        if format == "csv":
+        if is_csv:
             self._respond_csv(falcon_response, cards, has_more=has_more)
             return None
         return self._scryfall_respond(
@@ -1954,7 +1958,7 @@ class ScryfallCardsRoutes:
 
         Args:
             falcon_response: The response to write to.
-            cards: The page's card objects.
+            cards: The page's cards, as `to_csv_card` builds them.
             has_more: Whether another page follows, which the body has no envelope to carry.
         """
         if falcon_response is None:

@@ -11,6 +11,7 @@ import json
 import pytest
 
 from api.scryfall_compat.objects import (
+    CSV_CARD_FIELDS,
     build_page_url,
     card_list,
     card_to_text,
@@ -20,8 +21,10 @@ from api.scryfall_compat.objects import (
     image_uri,
     ruling_object,
     sql_row_to_engine_row,
+    to_csv_card,
     to_scryfall_card,
 )
+from api.scryfall_compat.routes import _cards_to_csv
 
 
 def row(**overrides: object) -> dict:
@@ -52,6 +55,64 @@ def row(**overrides: object) -> dict:
         "card_faces": [],
         "all_parts": [],
     } | overrides
+
+
+def faces(*costs: str | None, printed: tuple[str | None, ...] = ()) -> list[dict]:
+    """Stored faces with these mana costs, and these printed names where given."""
+    return [
+        {"name": f"Face {index}", "mana_cost": cost, "colors": [], "printed_name": name}
+        for index, (cost, name) in enumerate(zip(costs, printed or (None,) * len(costs), strict=True))
+    ]
+
+
+class TestToCsvCard:
+    """`to_csv_card` renders the row the whole card object renders, from CSV_CARD_FIELDS alone."""
+
+    @pytest.mark.parametrize(
+        argnames="overrides",
+        argvalues=[
+            pytest.param({}, id="plain"),
+            pytest.param(
+                {
+                    "multiverse_ids": [409574, 409575],
+                    "price_usd": 60,
+                    "price_usd_foil": 0.1,
+                    "price_usd_etched": 9.0,
+                    "price_eur": 2.57,
+                    "price_eur_foil": 8.0,
+                    "price_tix": 0.03,
+                },
+                id="priced",
+            ),
+            pytest.param({"mana_cost": "", "cmc": 0, "type_line": "", "artist": ""}, id="empty-strings"),
+            pytest.param(
+                {"mana_cost": None, "cmc": None, "type_line": None, "artist": None, "rarity": None, "mtgo_id": None},
+                id="missing-values",
+            ),
+            pytest.param({"cmc": 0.5}, id="half-mana"),
+            pytest.param({"image_updated_at": None}, id="undated-image"),
+            pytest.param({"name": 'Henzie "Toolbox" Torre', "artist": "Edward P. Beard, Jr."}, id="quoted"),
+            pytest.param({"name": "Jötun Grunt", "artist": "Volkan Baǵa", "collector_number": "161★"}, id="unicode"),
+            pytest.param({"lang": "pt", "printed_name": "Ego à Deriva"}, id="foreign"),
+            pytest.param({"lang": "zhs"}, id="foreign-without-a-printed-name"),
+            pytest.param({"lang": "ph", "printed_name": "|Ceghm."}, id="phyrexian"),
+            pytest.param({"lang": None}, id="no-language"),
+            *(
+                pytest.param({"layout": layout, "mana_cost": "{9}", "card_faces": faces(*costs)}, id=f"{layout}-{index}")
+                for layout in ("transform", "modal_dfc", "reversible_card", "art_series", "double_faced_token", "split", "flip")
+                for index, costs in enumerate([("{U}", ""), ("", ""), ("{1}{R}", "{1}{U}"), ("{W}", None)])
+            ),
+            pytest.param({"layout": "split", "card_faces": faces("{W}", "{U}", "{B}", "{R}", "{G}")}, id="five-faces"),
+            pytest.param(
+                {"layout": "transform", "lang": "es", "card_faces": faces("{U}", "", printed=("Emérita", None))},
+                id="foreign-faces",
+            ),
+        ],
+    )
+    def test_the_row_is_the_card_objects_row(self, overrides: dict):
+        full = row(artist="Christopher Rush", **overrides) if "artist" not in overrides else row(**overrides)
+        trimmed = {field: full.get(field) for field in CSV_CARD_FIELDS}
+        assert _cards_to_csv([to_csv_card(trimmed)]) == _cards_to_csv([to_scryfall_card(full)])
 
 
 class TestToScryfallCard:

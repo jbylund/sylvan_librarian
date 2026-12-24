@@ -60,6 +60,14 @@ CARD_OBJECT_FIELDS = (
     "variation", "card_faces", "all_parts", "produced_mana", "color_indicator",
 )  # fmt: skip
 
+# The part of CARD_OBJECT_FIELDS a CSV row is built from: what `to_csv_card` reads and nothing else.
+# `card_faces` is here for the joined mana cost and for the printed names in a foreign card's slug.
+CSV_CARD_FIELDS = (
+    "name", "scryfall_id", "mana_cost", "cmc", "type_line", "printed_name", "set_code", "collector_number",
+    "rarity", "artist", "price_usd", "price_eur", "price_tix", "lang", "mtgo_id", "image_updated_at",
+    "price_usd_foil", "multiverse_ids", "card_faces",
+)  # fmt: skip
+
 # Scryfall's card back, one image for every normal card.
 CARD_BACK_ID = "0aeebaf5-8c7d-4636-9e82-8c27447861f7"
 
@@ -740,6 +748,47 @@ def to_scryfall_card(row: dict[str, Any], *, base_url: str = "https://api.scryfa
             card[key] = value
 
     return card
+
+
+def to_csv_card(row: dict[str, Any]) -> dict[str, Any]:
+    """Build the part of the card object that `format=csv` renders, and only that part.
+
+    A CSV row is eighteen cells, so a page of them needs neither the other fields nor the rest of the
+    object. Every value comes from the helper `to_scryfall_card` uses for the same key.
+
+    `mana_cost` and `image_uris` are at top level on every layout, where the full object of a
+    two-image layout keeps them on its faces. The cells are the same: the CSV joins the faces' costs
+    exactly as `_joined_mana_cost` does, and links the front face's image, which is this one.
+
+    Args:
+        row: An engine row carrying CSV_CARD_FIELDS, or a SQL row through sql_row_to_engine_row.
+
+    Returns:
+        The keys a CSV row reads, spelled as the card object spells them.
+    """
+    scryfall_id = str(row.get("scryfall_id") or "")
+    name = row.get("name") or ""
+    set_code = row.get("set_code") or ""
+    number = row.get("collector_number") or ""
+    lang = row.get("lang") or "en"
+    faces = row.get("card_faces")
+    return {
+        "id": scryfall_id,
+        "multiverse_ids": row.get("multiverse_ids") or [],
+        "mtgo_id": row.get("mtgo_id"),
+        "name": name,
+        "lang": lang,
+        "scryfall_uri": _scryfall_uri(row, name, set_code, number, lang),
+        "mana_cost": _joined_mana_cost(faces) if faces else row.get("mana_cost"),
+        "cmc": _decimal(row.get("cmc")),
+        "type_line": row.get("type_line"),
+        "set": set_code,
+        "collector_number": number,
+        "rarity": row.get("rarity"),
+        "artist": row.get("artist"),
+        "prices": _prices(row),
+        "image_uris": _image_uris(scryfall_id, row.get("image_updated_at")),
+    }
 
 
 class _Unset:
