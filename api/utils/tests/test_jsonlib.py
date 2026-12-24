@@ -70,6 +70,18 @@ def test_dumps_sorted_str_orders_keys_at_every_depth() -> None:
     assert jsonlib.dumps_sorted_str(a) == '{"a":{"x":[{"c":2,"d":1}],"y":1},"b":1}'
 
 
+def test_dumps_indented_str_is_two_spaces_with_empty_containers_closed_up() -> None:
+    """The layout of `json.dumps(indent=2, ensure_ascii=False)`: insertion order kept, `[]` and `{}` on one line."""
+    obj = {"b": "é", "a": [1.0, {"c": None}], "empty": [], "none": {}}
+    assert jsonlib.dumps_indented_str(obj) == json.dumps(obj, indent=2, ensure_ascii=False)
+
+
+def test_dumps_indented_str_unsupported_type_raises_encode_error() -> None:
+    """It fails the way `dumps` does."""
+    with pytest.raises(jsonlib.JSONEncodeError):
+        jsonlib.dumps_indented_str({"a": object()})
+
+
 def test_dumps_preserves_insertion_order_without_sorting() -> None:
     """Plain `dumps` keeps dict order; only the sorted variant reorders."""
     assert jsonlib.dumps_str({"b": 1, "a": 2}) == '{"b":1,"a":2}'
