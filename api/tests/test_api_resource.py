@@ -748,7 +748,7 @@ class TestIdentityLetters(unittest.TestCase):
 
     Tuples rather than lists so this path stays identical to the engine's, which serves
     `color_identity` from one cached tuple per color mask -- safe only for an immutable type.
-    Consumers see no difference: orjson writes either as a JSON array.
+    Consumers see no difference: both serialize as a JSON array.
     """
 
     def test_orders_letters_wubrg(self) -> None:
