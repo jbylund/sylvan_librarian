@@ -13,7 +13,8 @@ from typing import Any
 
 import falcon
 import falcon.util
-import orjson
+
+from api.utils import jsonlib
 
 # Spelled out rather than falcon.MEDIA_JSON, which omits the charset Scryfall sends.
 JSON_CONTENT_TYPE = "application/json; charset=utf-8"
@@ -55,7 +56,7 @@ class ScryfallResponder:
             # this rendered both compact, so a client comparing bytes saw a different document for
             # every 4xx it received.
             if pretty or is_error:
-                falcon_response.text = orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode()
+                falcon_response.text = jsonlib.dumps_indented_str(payload)
                 return None
         return payload
 

@@ -15534,7 +15534,7 @@ pub(crate) fn count_common_keywords(data: &Archived<CardData>) -> HashMap<String
 ///
 /// No `#[inline]`: this shares a crate with its only hot-path caller (`query`), so
 /// the compiler already inlines at its discretion, and the body is dominated by
-/// Python FFI (`to_json`, `orjson.dumps`) — a call boundary here is unmeasurable.
+/// Python FFI (`to_json`, `depythonize`) — a call boundary here is unmeasurable.
 /// Binds the Python filter, extracts what it says about `sort_col`, and splits it into plane + residual.
 ///
 /// The `SortBound` comes out of here rather than out of the executor because this is the last moment the
@@ -15563,20 +15563,16 @@ fn check_regex_match_failed() -> PyResult<()> {
 }
 
 fn bind_and_split_filter(
-    py: Python<'_>,
     filters: &Bound<PyAny>,
     unique: &str,
     data: &Archived<CardData>,
     sort_col: SortCol,
 ) -> PyResult<(Option<PlaneExpr>, FilterExpr, SortBound, FilterExpr)> {
+    // Straight from the Python structure to a `serde_json::Value`: no JSON text in between, so no Python JSON
+    // library on the query path. A non-finite float becomes `Value::Null` (serde_json's own rule); a value with
+    // no JSON form (non-string key, unsupported type, integer past 64 bits) is an error and the query falls back.
     let to_json = filters.call_method0("to_json")?;
-    let json_bytes: Vec<u8> = py
-        .import("orjson")?
-        .call_method1("dumps", (to_json,))?
-        .extract()?;
-    let json_str = std::str::from_utf8(&json_bytes)
-        .map_err(|e| RetryableQueryError::new_err(format!("bad UTF-8 from orjson: {e}")))?;
-    let json_val: Value = serde_json::from_str(json_str)
+    let json_val: Value = pythonize::depythonize(&to_json)
         .map_err(|e| RetryableQueryError::new_err(format!("bad query JSON: {e}")))?;
 
     // Must run before build_filter so legality shifts resolve in workers that
@@ -15764,14 +15760,13 @@ impl QueryEngine {
     /// wants), the prefer's vocabulary ids resolved through `bind_prefer`. Built once per batch
     /// rather than once per identifier -- a regex in the scope is compiled here, not in the scan.
     fn bind_collection_scope(
-        py: Python<'_>,
         data: &Archived<CardData>,
         prefer: &str,
         filters: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<CollectionScope> {
         let filter = match filters {
             Some(filters) => {
-                let (_, _, _, unsplit) = bind_and_split_filter(py, filters, "printing", data, SortCol::Name)?;
+                let (_, _, _, unsplit) = bind_and_split_filter(filters, "printing", data, SortCol::Name)?;
                 // A query that was only directives leaves a TrueNode behind, which is no filter.
                 (!matches!(unsplit, FilterExpr::True)).then_some(unsplit)
             }
@@ -16366,7 +16361,7 @@ impl QueryEngine {
         // dispatch. Shared verbatim with explain()/explain_analyze() — see
         // bind_and_split_filter.
         let params = QueryParams::from_strs(unique, prefer, orderby, direction, limit, offset).bind_prefer(&data.coll_vocab);
-        let (plane_expr, mut filter_expr, sort_bound, unsplit) = bind_and_split_filter(py, filters, unique, data, params.sort_col)?;
+        let (plane_expr, mut filter_expr, sort_bound, unsplit) = bind_and_split_filter(filters, unique, data, params.sort_col)?;
 
         let ctx = QueryCtx::from(data);
         // `run_query`'s string→enum adaptation, done here so the filter's sort-column bound can ride on
@@ -16460,7 +16455,7 @@ impl QueryEngine {
         // Safety: see query()'s access_unchecked justification.
         let data = unsafe { rkyv::access_unchecked::<Archived<CardData>>(archive_payload(&mmap)) };
         let params = QueryParams::from_strs(unique, prefer, orderby, direction, limit, offset).bind_prefer(&data.coll_vocab);
-        let (plane_expr, mut filter_expr, sort_bound, unsplit) = bind_and_split_filter(py, filters, unique, data, params.sort_col)?;
+        let (plane_expr, mut filter_expr, sort_bound, unsplit) = bind_and_split_filter(filters, unique, data, params.sort_col)?;
 
         // `prefer` is accepted and passed through, but note what it does NOT yet change:
         // `cost::plan_cost`/`PlanFeatures` still don't read it, so the argmin and every
@@ -16509,7 +16504,7 @@ impl QueryEngine {
         // Safety: see query()'s access_unchecked justification.
         let data = unsafe { rkyv::access_unchecked::<Archived<CardData>>(archive_payload(&mmap)) };
         let params = QueryParams::from_strs(unique, prefer, orderby, direction, limit, offset).bind_prefer(&data.coll_vocab);
-        let (plane_expr, filter_expr, sort_bound, unsplit) = bind_and_split_filter(py, filters, unique, data, params.sort_col)?;
+        let (plane_expr, filter_expr, sort_bound, unsplit) = bind_and_split_filter(filters, unique, data, params.sort_col)?;
 
         // Release the GIL for the timing loop: it's pure Rust (no Python calls) and
         // runs plans × (warmups + trials) executions, so a long explain_analyze
@@ -16771,7 +16766,7 @@ impl QueryEngine {
         // Safety: see the access_unchecked justification in query().
         let data = unsafe { rkyv::access_unchecked::<Archived<CardData>>(archive_payload(&mmap)) };
         let scope = (prefer != "default" || filters.is_some())
-            .then(|| Self::bind_collection_scope(py, data, prefer, filters))
+            .then(|| Self::bind_collection_scope(data, prefer, filters))
             .transpose()?;
         let mut out = Vec::with_capacity(identifiers.len());
         for (folded, set_code) in &identifiers {
