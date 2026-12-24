@@ -195,19 +195,16 @@ def test_reserved_word_as_value_parity(query: str) -> None:
         ("r:rare,",),
         ("f:modern,",),
         ("name:~,",),
-        # Rejected by both: a comma glued to a color is part of the value, which is no color.
+        # Rejected by both: a comma can't continue a color or a number.
         ("c:r,",),
-        # Accepted by both: a comma can't continue a number, so it is a separator (`cmc>3`).
         ("cmc>3,",),
         ("cmc>3, t:elf",),
     ],
 )
 def test_value_punctuation_parity(query: str) -> None:
-    """`~` and `,` lex alike in both parsers, so they accept and reject the same queries.
+    """`~` and `,` are ordinary value characters in both parsers, so they accept and reject the same queries.
 
-    `~` is an ordinary value character. `,` is skipped when it stands alone, rides on the word it is
-    glued to, and is shed from a bare name. The hand parser's _WORD_START/_WORD_CONT/_SKIPPED and
-    pyparsing_based's _VALUE_PUNCT and word patterns each spell these rules out; a query here that
-    only one parser accepts means the two have drifted.
+    The hand parser's _WORD_START/_WORD_CONT and pyparsing_based's _VALUE_PUNCT each list these
+    characters; a query here that only one parser accepts means the two lists have drifted.
     """
     assert_parsers_agree(query)

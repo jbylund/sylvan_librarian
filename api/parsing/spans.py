@@ -21,6 +21,26 @@ _ESCAPED_CHAR = re.compile(r"\\(.)", re.DOTALL)
 COMPARISON_TAIL_CHARS = frozenset(":=><")
 
 
+def _is_letter_or_digit(char: str) -> bool:
+    return char.isalnum() or char == "_"
+
+
+def is_word_apostrophe(text: str, index: int) -> bool:
+    """Whether the `'` at *index* belongs to the word around it (`urza's`) instead of opening a string.
+
+    It does when a letter or digit precedes it and either another follows or the text ends there.
+    The end counts because every keystroke on the way to `urza's` passes through `urza'`: read as an
+    opening quote, that is an unclosed string to the lexer, and the balancer's fix (`urza''`) is the
+    word AND an empty string. With no letter or digit before it (`name:'power'`), it is a quote.
+    """
+    return (
+        text[index] == "'"
+        and index > 0
+        and _is_letter_or_digit(text[index - 1])
+        and (index + 1 == len(text) or _is_letter_or_digit(text[index + 1]))
+    )
+
+
 def opens_regex(query: str, slash_index: int) -> bool:
     """Return True if the '/' at *slash_index* opens a regex rather than being division.
 
