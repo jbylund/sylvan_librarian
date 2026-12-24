@@ -679,7 +679,7 @@ class CardBinaryOperatorNode(BinaryOperatorNode):
         if db_column_name == "card_color_identity" and self.operator in ("=", ":"):
             return f"the color identity is {rhs_str}"
         if db_column_name == "card_legalities" and self.operator in ("=", ":"):
-            return f"it's legal in {rhs_str}"
+            return f"it's {LEGALITY_ALIAS_TO_STATUS[attr_node.original_attribute]} in {rhs_str}"
         if db_column_name == "card_colors" and self.operator in ("=", ":"):
             return f"the color is {rhs_str}"
         if db_column_name == "creature_power":
