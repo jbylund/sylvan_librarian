@@ -18,7 +18,6 @@ from urllib.parse import urlencode
 
 import falcon
 import falcon.testing
-import orjson
 import pytest
 from cachebox import LRUCache
 
@@ -27,6 +26,7 @@ from api.parsing import parse_scryfall_query
 from api.scryfall_compat.objects import PAGE_SIZE
 from api.settings import settings
 from api.tests.helpers import make_raw_card
+from api.utils import jsonlib
 from api.utils.generation_cache import GenerationCache
 
 if TYPE_CHECKING:
@@ -441,7 +441,7 @@ def payload(resp) -> dict:
     """Decode a response body regardless of whether it was set as media or as text."""
     if resp.media is not None:
         return resp.media
-    return orjson.loads(resp.render_body())
+    return jsonlib.loads(resp.render_body())
 
 
 class TestRouteRegistration:
@@ -614,7 +614,7 @@ class TestNamed:
             '{"object":"error","code":"not_found","type":"ambiguous","status":404,'
             '"details":"Too many cards match ambiguous name “compat”. Add more words to refine your search."}'
         )
-        assert orjson.dumps(payload(resp)) == expected.encode()
+        assert jsonlib.dumps(payload(resp)) == expected.encode()
 
     def test_fuzzy_tolerates_a_typo(self, compat_corpus: APIResource):
         body = payload(dispatch(compat_corpus, "/cards/named", "fuzzy=Compat+Bolzt"))
@@ -1386,17 +1386,17 @@ class TestThroughTheFullApp:
         result = self._client(compat_corpus).simulate_get(f"/cards/{BOLT_ID}")
         assert result.status_code == 200
         assert result.headers["content-type"] == "application/json; charset=utf-8"
-        assert orjson.loads(result.content)["id"] == BOLT_ID
+        assert jsonlib.loads(result.content)["id"] == BOLT_ID
 
     def test_a_search_serializes_over_the_wire(self, compat_corpus: APIResource):
         result = self._client(compat_corpus).simulate_get("/cards/search", params={"q": '!"Compat Bolt"'})
         assert result.status_code == 200
-        assert orjson.loads(result.content)["object"] == "list"
+        assert jsonlib.loads(result.content)["object"] == "list"
 
     def test_an_error_carries_its_status_over_the_wire(self, compat_corpus: APIResource):
         result = self._client(compat_corpus).simulate_get("/cards/named", params={"exact": "Compat Nothing"})
         assert result.status_code == 404
-        assert orjson.loads(result.content) == {
+        assert jsonlib.loads(result.content) == {
             "object": "error",
             "code": "not_found",
             "status": 404,
@@ -1420,7 +1420,7 @@ class TestThroughTheFullApp:
             json={"identifiers": [{"id": BOLT_ID}, {"name": "Nothing At All Compat"}]},
         )
         assert result.status_code == 200
-        body = orjson.loads(result.content)
+        body = jsonlib.loads(result.content)
         assert [card["id"] for card in body["data"]] == [BOLT_ID]
         assert body["not_found"] == [{"name": "Nothing At All Compat"}]
 
@@ -1433,7 +1433,7 @@ class TestThroughTheFullApp:
         """
         monkeypatch.setattr("api.scryfall_compat.routes.PAGE_SIZE", 1)
         result = self._client(compat_corpus).simulate_get("/cards/search", params={"q": f"s:{SET_CODE}"})
-        body = orjson.loads(result.content)
+        body = jsonlib.loads(result.content)
 
         assert body["total_cards"] == 3
         assert len(body["data"]) == 1
@@ -1444,7 +1444,7 @@ class TestThroughTheFullApp:
 
     def test_the_last_page_has_no_next_page(self, compat_corpus: APIResource, monkeypatch):
         monkeypatch.setattr("api.scryfall_compat.routes.PAGE_SIZE", 1)
-        body = orjson.loads(
+        body = jsonlib.loads(
             self._client(compat_corpus).simulate_get("/cards/search", params={"q": f"s:{SET_CODE}", "page": "3"}).content,
         )
         assert body["has_more"] is False
@@ -1456,7 +1456,7 @@ class TestThroughTheFullApp:
         client = self._client(compat_corpus)
         seen, page = [], 1
         while True:
-            body = orjson.loads(client.simulate_get("/cards/search", params={"q": f"s:{SET_CODE}", "page": str(page)}).content)
+            body = jsonlib.loads(client.simulate_get("/cards/search", params={"q": f"s:{SET_CODE}", "page": str(page)}).content)
             seen.extend(card["id"] for card in body["data"])
             if not body["has_more"]:
                 break
