@@ -29,7 +29,6 @@ from functools import reduce
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import falcon
-import orjson
 
 from api.card_processing import EXTRA_IS_TAG
 from api.enums import CardOrdering, PreferOrder, SortDirection, UniqueOn
@@ -65,7 +64,7 @@ from api.scryfall_compat.objects import (
 )
 from api.scryfall_compat.query_terms import _UUID_V4_RE, SCRYFALL_ONLY_ORDERS, TermPolicyResult, scryfall_term_policy
 from api.settings import settings
-from api.utils import db_utils
+from api.utils import db_utils, jsonlib
 from api.utils.routing import route
 
 if TYPE_CHECKING:
@@ -1407,7 +1406,7 @@ class ScryfallCardsRoutes:
             if isinstance(status, int):
                 falcon_response.status = falcon.util.code_to_http_status(status)
             if pretty:
-                falcon_response.text = orjson.dumps(payload, option=orjson.OPT_INDENT_2).decode()
+                falcon_response.text = jsonlib.dumps_indented_str(payload)
                 return None
         return payload
 

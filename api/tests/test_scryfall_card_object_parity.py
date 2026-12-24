@@ -28,13 +28,13 @@ from urllib.parse import urlencode
 
 import falcon
 import falcon.testing
-import orjson
 import pytest
 
 from api.card_processing import rarity_text_to_int
 from api.scryfall_compat.objects import _RARITY_BY_INT, CARD_OBJECT_FIELDS
 from api.settings import settings
 from api.tests.helpers import make_raw_card
+from api.utils import jsonlib
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -323,15 +323,15 @@ def dispatch(api: APIResource, path: str, query_string: str = "", *, method: str
 
 
 def payload(resp) -> dict:
-    """The body as it goes over the wire: serialized by orjson, as the app's JSON handler does.
+    """The body as it goes over the wire: serialized by jsonlib, as the app's JSON handler does.
 
     Round-tripped rather than compared as set, because `resp.media` still holds the builder's
     Python values -- a tuple where the wire has a list, a UUID where it has a string -- and those
     are not differences a client can see.
     """
     if resp.media is not None:
-        return orjson.loads(orjson.dumps(resp.media))
-    return orjson.loads(resp.render_body())
+        return jsonlib.loads(jsonlib.dumps(resp.media))
+    return jsonlib.loads(resp.render_body())
 
 
 def _one(api: APIResource, path: str, query: dict | None = None) -> dict:
@@ -455,7 +455,7 @@ def _differing_fields(got: dict, want: dict) -> list[str]:
     keys = sorted({*got, *want})
     fields = [key for key in keys if got.get(key, missing) != want.get(key, missing)]
     fields += [
-        f"{key} <key order>" for key in keys if key not in fields and orjson.dumps(got.get(key)) != orjson.dumps(want.get(key))
+        f"{key} <key order>" for key in keys if key not in fields and jsonlib.dumps(got.get(key)) != jsonlib.dumps(want.get(key))
     ]
     if not fields and list(got) != list(want):
         fields.append("<key order>")

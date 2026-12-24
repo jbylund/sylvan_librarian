@@ -19,7 +19,6 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import falcon
-import orjson
 import psycopg
 from cachebox import LRUCache, TTLCache
 
@@ -38,7 +37,7 @@ from api.parsing.query_budget import (
 )
 from api.scryfall_compat import ScryfallCardsRoutes
 from api.settings import settings
-from api.utils import db_utils, error_monitoring
+from api.utils import db_utils, error_monitoring, jsonlib
 from api.utils.caching import cached
 from api.utils.css_utils import build_critical_css
 from api.utils.generation_cache import GenerationCache
@@ -195,7 +194,7 @@ def _identity_letters(identity: dict[str, object] | None) -> tuple[str, ...]:
 
     A tuple, not a list, to stay identical to the engine path: `color_identity` is served there
     from 64 cached tuples, one per color mask, which is only safe because tuples are immutable.
-    JSON output is unaffected -- orjson writes either as an array.
+    JSON output is unaffected -- the serializer writes either as an array.
     """
     if not identity:
         return ()
@@ -785,7 +784,7 @@ class APIResource(ScryfallCardsRoutes):
 
             def maybe_json_dump(v: object) -> object:
                 if isinstance(v, list | dict):
-                    return orjson.dumps(v, option=orjson.OPT_SORT_KEYS).decode()
+                    return jsonlib.dumps_sorted_str(v)
                 return v
 
             # need to make params hashable... but it might contain dicts/lists/...
@@ -1683,7 +1682,7 @@ class APIResource(ScryfallCardsRoutes):
         keyword_catalog = {keyword.lower(): count for keyword, count in keyword_counts.items()}
         # Sorted keys compress ~5% smaller (adjacent keys share prefixes, so the
         # compressor's back-references stay short) and make the payload deterministic.
-        # orjson preserves insertion order, so sorting here is what clients receive.
+        # The serializer preserves insertion order, so sorting here is what clients receive.
         # Sorting must happen after the Tribal alias is inserted above.
         return {
             "types": dict(sorted(type_counts.items())),
