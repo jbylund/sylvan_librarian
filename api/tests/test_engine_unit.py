@@ -1061,7 +1061,7 @@ class TestCardProperties:
         names = {c["name"] for c in results}
         assert names == {"UUID Card A", "UUID Card B"}
         # scryfall_id and illustration_id come back as canonical lowercase-hyphenated text, not
-        # uuid.UUID: the object cost 76 ns/row to build against 22 for the string, and orjson only
+        # uuid.UUID: the object cost 76 ns/row to build against 22 for the string, and the serializer only
         # turned it back into this text anyway. _search_sql casts both with ::text to match.
         for c in results:
             assert isinstance(c["scryfall_id"], str)
@@ -1332,7 +1332,7 @@ class TestFieldSelection:
         assert card["rarity"] == "common"
         # WUBRG-ordered letter tuple, not the raw JSONB object. A tuple because the engine serves
         # this field from one cached object per color mask, which only an immutable type allows;
-        # the SQL path's _identity_letters matches it, and orjson writes either as a JSON array.
+        # the SQL path's _identity_letters matches it, and the serializer writes either as a JSON array.
         assert card["color_identity"] == ("R",)
         legalities = card["legalities"]
         assert legalities["modern"] == "legal"
