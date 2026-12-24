@@ -2762,6 +2762,47 @@ class TestRulings:
         assert dispatch(compat_corpus, f"/cards/{uuid.uuid4()}/rulings").status == falcon.HTTP_404
 
 
+class TestPageHydration:
+    """`_cards_by_ids`, which turns the ids a page selected into the cards it serves."""
+
+    ABSENT_ID = "dededede-3333-4333-8333-dededededede"
+
+    @staticmethod
+    def _recording(engine: object, calls: list[str]) -> object:
+        """The engine behind a proxy that notes each method called on it."""
+
+        class Recorder:
+            def __getattr__(self, name: str) -> object:
+                calls.append(name)
+                return getattr(engine, name)
+
+        return Recorder()
+
+    def test_order_repeats_and_misses(self, by_name_paths: APIResource):
+        """The cards come back in the order asked, a repeated id repeated and an absent one skipped."""
+        ids = [DELVER_ID, TIER_EGO_PT_ID, self.ABSENT_ID, BOLT_ID, DELVER_ID, BEAR_ID]
+        cards = by_name_paths._cards_by_ids(ids)
+        assert [card["id"] for card in cards] == [card_id for card_id in ids if card_id != self.ABSENT_ID]
+        assert cards == [by_name_paths._card_by_scryfall_id(card["id"]) for card in cards]
+
+    @pytest.mark.usefixtures("engine_enabled")
+    def test_a_page_is_one_engine_call(self, compat_corpus: APIResource, monkeypatch):
+        calls: list[str] = []
+        engine = self._recording(compat_corpus.app_context.engine, calls)
+        monkeypatch.setattr(compat_corpus, "_engine_for_lookup", lambda: engine)
+        assert len(compat_corpus._cards_by_ids([BOLT_ID, BEAR_ID, DELVER_ID])) == 3
+        assert calls == ["cards_by_scryfall_ids"]
+
+    def test_an_engine_that_fails_leaves_the_page_to_sql(self, compat_corpus: APIResource, monkeypatch):
+        """The whole page is SQL's, as it is with no engine at all: a failed call serves no partial page."""
+        ids = [DELVER_ID, self.ABSENT_ID, BOLT_ID]
+        monkeypatch.setattr(compat_corpus, "_engine_for_lookup", lambda: None)
+        from_sql = compat_corpus._cards_by_ids(ids)
+        monkeypatch.setattr(compat_corpus, "_engine_for_lookup", object)
+        assert compat_corpus._cards_by_ids(ids) == from_sql
+        assert [card["id"] for card in from_sql] == [DELVER_ID, BOLT_ID]
+
+
 class TestAllCards:
     """GET /cards, the unfiltered listing."""
 

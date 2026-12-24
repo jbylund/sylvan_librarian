@@ -1543,6 +1543,46 @@ class TestFieldSelection:
             assert {"R", "G"} <= set(letters)
 
 
+class TestCardsByScryfallIds:
+    """`cards_by_scryfall_ids`: a page of cards by id in one call, as `card_by_scryfall_id` answers each."""
+
+    FOREIGN_ID = "0f0f0f0f-2222-4222-8222-0f0f0f0f0f0f"
+    ABSENT_ID = "dededede-2222-4222-8222-dededededede"
+
+    @pytest.fixture(name="multilingual_engine")
+    def multilingual_engine_fixture(self, fresh_engine: Callable[[], QueryEngine]) -> QueryEngine:
+        """The fixture corpus plus one foreign printing, which the store keeps apart from the canonical ones."""
+        cards = json.loads(_FIXTURE.read_text())
+        foreign = dict(cards[0], scryfall_id=self.FOREIGN_ID, is_canonical=False, card_lang="ja", printed_name="外国語版")
+        e = fresh_engine()
+        e.reload([*cards, foreign])
+        return e
+
+    def test_every_printing_is_the_row_its_own_lookup_answers(self, multilingual_engine: QueryEngine) -> None:
+        fields = list(CARD_OBJECT_FIELDS)
+        ids = [card["scryfall_id"] for card in reversed(json.loads(_FIXTURE.read_text()))]
+        ids.insert(1, self.FOREIGN_ID)
+        rows = multilingual_engine.cards_by_scryfall_ids(ids, fields)
+        assert [row["scryfall_id"] for row in rows] == ids
+        assert rows == [multilingual_engine.card_by_scryfall_id(card_id, fields) for card_id in ids]
+        assert rows[1]["printed_name"] == "外国語版"
+
+    def test_an_absent_id_holds_its_place_and_a_repeated_one_is_answered_twice(self, multilingual_engine: QueryEngine) -> None:
+        bolt, sol = "Lightning Bolt", "Sol Ring"
+        by_name = {card["card_name"]: card["scryfall_id"] for card in json.loads(_FIXTURE.read_text())}
+        ids = [by_name[sol], self.ABSENT_ID, by_name[bolt], "", by_name[sol]]
+        rows = multilingual_engine.cards_by_scryfall_ids(ids, ["name"])
+        assert rows == [{"name": sol}, None, {"name": bolt}, None, {"name": sol}]
+
+    def test_no_ids_is_no_rows(self, multilingual_engine: QueryEngine) -> None:
+        assert multilingual_engine.cards_by_scryfall_ids([], ["name"]) == []
+
+    def test_an_unknown_field_is_refused(self, multilingual_engine: QueryEngine) -> None:
+        """Refused for the call, whatever it asks for, so a bad list cannot hide behind a page of misses."""
+        with pytest.raises(UnknownFieldError):
+            multilingual_engine.cards_by_scryfall_ids([self.ABSENT_ID], ["name", "no_such_field"])
+
+
 class TestExplain:
     """explain()/explain_analyze() (#745): the router's own cost model as an on-demand diagnostic.
 

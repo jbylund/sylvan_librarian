@@ -18769,6 +18769,44 @@ impl QueryEngine {
         Ok(Some(dict))
     }
 
+    /// The printings with these Scryfall ids: one entry per id, in the order asked, a dict or None
+    /// where the store holds no such printing. A repeated id is answered at each of its positions.
+    ///
+    /// `card_by_scryfall_id` for a whole page. Asked one id at a time, a 175-card page resolved the
+    /// same field list, and stat'ed and locked the same mapping, 175 times. One mapping for the
+    /// call also means every row comes from the same archive: a reload landing mid-page cannot mix
+    /// two.
+    #[pyo3(signature = (scryfall_ids, fields=None))]
+    fn cards_by_scryfall_ids<'py>(
+        &self,
+        py: Python<'py>,
+        scryfall_ids: Vec<String>,
+        fields: Option<Vec<String>>,
+    ) -> PyResult<Vec<Option<Bound<'py, PyDict>>>> {
+        let resolved_fields = resolve_fields(fields)?;
+        let (mmap, str_cache) = self.get_mapping()?;
+        // Safety: see the access_unchecked justification in query().
+        let data = unsafe { rkyv::access_unchecked::<Archived<CardData>>(archive_payload(&mmap)) };
+        scryfall_ids
+            .iter()
+            .map(|scryfall_id| {
+                lookup_printing_row_by_id(data, parse_uuid_or_hash(scryfall_id))
+                    .map(|(cid, printing)| {
+                        card_to_pydict(
+                            py,
+                            &data.cards[cid],
+                            printing,
+                            &data.strings,
+                            &data.coll_vocab,
+                            &resolved_fields,
+                            &str_cache,
+                        )
+                    })
+                    .transpose()
+            })
+            .collect()
+    }
+
     /// Scryfall's `?fuzzy=` name lookup, typo-tolerant.
     ///
     /// Returns `(status, card)` where status is "hit", "weak", "faint", "ambiguous" or "miss".

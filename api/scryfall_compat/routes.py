@@ -1678,12 +1678,10 @@ class ScryfallCardsRoutes:
         engine = self._engine_for_lookup()
         if engine is not None:
             try:
-                by_id_engine = {}
-                for card_id in scryfall_ids:
-                    row = engine.card_by_scryfall_id(str(card_id), list(CARD_OBJECT_FIELDS))
-                    if row:
-                        by_id_engine[str(card_id)] = to_scryfall_card(row)
-                return [by_id_engine[i] for i in scryfall_ids if i in by_id_engine]
+                # One call for the whole page: an entry per id, in order, None where the store holds
+                # no such printing.
+                found = engine.cards_by_scryfall_ids(list(scryfall_ids), list(CARD_OBJECT_FIELDS))
+                return [to_scryfall_card(row) for row in found if row]
             # Hydration failure falls back; it does not 500.
             except Exception:
                 logger.exception("Engine hydration failed, falling back to SQL")
