@@ -2150,8 +2150,7 @@ class ScryfallCardsRoutes:
             )
 
         # A candidate that already carries its rendered card is used as-is: the similarity stage's
-        # engine lane resolved a specific printing -- possibly a foreign one, which the by-id
-        # lookups only know canonical printings and could not find again.
+        # engine lane resolved a specific printing, and looking it up again would answer the same row.
         cards = [chosen["card"]] if "card" in chosen else self._cards_by_ids([str(chosen["scryfall_id"])])
         if not cards:
             return self._scryfall_respond(
@@ -2289,10 +2288,8 @@ class ScryfallCardsRoutes:
             flavor = [*base_clauses, _NOT_ART_SERIES, _flavor_name_is("needle")]
             card = self._fetch_one_card(" AND ".join(flavor), params)
             return {"scryfall_id": card["id"], "card_name": card["name"], "card": card} if card else None
-        # A printed name's answer is RENDERED here, not handed back as an id: it is usually a
-        # non-canonical printing, and `_cards_by_ids` asks the engine first, whose by-id lookup
-        # reads canonical printings only -- so with the engine serving, `fuzzy=blitzschlag` found
-        # the German printing here and then answered 404 when the id did not resolve.
+        # A printed name's answer is RENDERED here, not handed back as an id: the whole row is
+        # fetched already, and a store built before it was imported could not find the id again.
         card = self._fetch_one_card(" AND ".join(clauses), params)
         return {"scryfall_id": card["id"], "card_name": card["name"], "card": card} if card else None
 
@@ -2404,8 +2401,7 @@ class ScryfallCardsRoutes:
             else:
                 # `else`, not the `try` body: a key error here is a shape mismatch, not an engine
                 # failure, and must not be swallowed into a silent fallback. The rendered card
-                # rides along, as the similarity stage's does: a printed-tier answer is a FOREIGN
-                # printing, which the by-id lookups (canonical printings only) could not find again.
+                # rides along, as the similarity stage's does, so the row is not looked up twice.
                 return [
                     {"scryfall_id": row["scryfall_id"], "card_name": row["name"], "card": to_scryfall_card(row)} for row in rows
                 ]
@@ -2504,10 +2500,8 @@ class ScryfallCardsRoutes:
                         return _TYPO_TIE
                     if status == "miss" or not row:
                         return _TYPO_MISS
-                    # The whole rendered card rides along, not just its id: a foreign-name hit
-                    # resolves to the FOREIGN printing ("ego à deriva" materializes the Portuguese
-                    # object), and re-fetching by scryfall_id would re-resolve through the
-                    # canonical lookups and lose the printing the engine chose.
+                    # The similarity lookup already returned the chosen printing, including
+                    # foreign matches. Reuse it to avoid a second lookup by Scryfall id.
                     return _TypoMatch(
                         row={"scryfall_id": row["scryfall_id"], "card_name": row["name"], "card": to_scryfall_card(row)},
                         tie=False,
@@ -3155,8 +3149,7 @@ class ScryfallCardsRoutes:
         # The same never-rejecting `page` as /cards/search -- one rule, because it is one parameter.
         page_number = _scryfall_page(page)
         # Canonical printings only, the default every other lane serves: magic.cards holds every
-        # language since all_cards became the feed, and the by-id lookup that renders the page
-        # below reads canonical printings only. `scryfall_id` last makes the order total, so an
+        # language since all_cards became the feed. `scryfall_id` last makes the order total, so an
         # OFFSET page never repeats or skips a card that ties on the rest.
         total = self._run_query(
             query="SELECT count(1) AS total FROM magic.cards WHERE is_canonical",

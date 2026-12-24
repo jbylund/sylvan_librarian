@@ -4674,9 +4674,8 @@ pub(crate) fn exact_name_match(data: &Archived<CardData>, folded: &str, set_code
 /// distinct flavor names, 0 hits as collection identifiers), so asking the flavor names second
 /// never changes an answer.
 ///
-/// CANONICAL PRINTINGS ONLY: the route re-fetches the answer by scryfall_id, which reads canonical
-/// printings. A flavor name only an annex printing carries is left to the SQL fallback, which the
-/// route asks on a miss.
+/// CANONICAL PRINTINGS ONLY: a flavor name only an annex printing carries is left to the SQL
+/// fallback, which the route asks on a miss.
 fn flavor_name_best(data: &Archived<CardData>, needle: &str, set_code: Option<&str>) -> Option<(usize, usize)> {
     if needle.is_empty() {
         return None;
@@ -4914,6 +4913,20 @@ fn card_of_vpid(data: &Archived<CardData>, vpid: u32) -> usize {
         data.indexes.foreign_to_card[(vpid - n) as usize]
     };
     u32::from(cid) as usize
+}
+
+/// The row with this Scryfall id and the card it prints, from EITHER printing space, or None.
+///
+/// Canonical printings first, then the foreign annex. A widened search (`include_multilingual`, a
+/// `lang:` term) answers annex rows, so an id it returned has to resolve here, or the caller
+/// silently loses the card. Ids are unique across the store, so the order decides nothing on real
+/// data; it says which space wins if one ever is not.
+fn lookup_printing_row_by_id(data: &Archived<CardData>, id: u128) -> Option<(usize, &APrinting)> {
+    let vpid = find_printing_by_scryfall_id(&data.indexes.printing_by_scryfall_id, &data.printings, id).or_else(|| {
+        find_printing_by_scryfall_id(&data.indexes.foreign_by_scryfall_id, &data.foreign, id)
+            .map(|fid| data.printings.len() as u32 + fid)
+    })?;
+    Some((card_of_vpid(data, vpid), printing_at(data, vpid)))
 }
 
 /// `named?fuzzy=`'s containment stage, FIRST TIER: one printing per DISTINCT card name whose
@@ -18683,12 +18696,6 @@ impl QueryEngine {
         PyList::new(py, dicts)
     }
 
-    /// The printing with this Scryfall id, or None.
-    ///
-    /// Addressing one card by id is the mode the store has never had: the id was stored
-    /// (`Printing.scryfall_id` keeps the UUID's exact bits, deliberately) but only findable by
-    /// scanning every printing. `printing_by_scryfall_id` makes it O(log n), which is what lets a
-    /// by-id route be answered from memory instead of from Postgres.
     /// The best printing carrying this illustration id, or None.
     ///
     /// `/cards/collection` accepts an `illustration_id` identifier, and it was the one entry in
@@ -18728,6 +18735,14 @@ impl QueryEngine {
         Ok(Some(dict))
     }
 
+    /// The printing with this Scryfall id, or None.
+    ///
+    /// Addressing one card by id is the mode the store has never had: the id was stored
+    /// (`Printing.scryfall_id` keeps the UUID's exact bits, deliberately) but only findable by
+    /// scanning every printing. `printing_by_scryfall_id` makes it O(log n), which is what lets a
+    /// by-id route be answered from memory instead of from Postgres.
+    ///
+    /// Any printing the store holds, foreign ones included (`lookup_printing_row_by_id`).
     #[pyo3(signature = (scryfall_id, fields=None))]
     fn card_by_scryfall_id<'py>(
         &self,
@@ -18739,18 +18754,13 @@ impl QueryEngine {
         let (mmap, str_cache) = self.get_mapping()?;
         // Safety: see the access_unchecked justification in query().
         let data = unsafe { rkyv::access_unchecked::<Archived<CardData>>(archive_payload(&mmap)) };
-        let Some(pid) = find_printing_by_scryfall_id(
-            &data.indexes.printing_by_scryfall_id,
-            &data.printings,
-            parse_uuid_or_hash(scryfall_id),
-        ) else {
+        let Some((cid, printing)) = lookup_printing_row_by_id(data, parse_uuid_or_hash(scryfall_id)) else {
             return Ok(None);
         };
-        let cid = u32::from(data.indexes.printing_to_card[pid as usize]) as usize;
         let dict = card_to_pydict(
             py,
             &data.cards[cid],
-            &data.printings[pid as usize],
+            printing,
             &data.strings,
             &data.coll_vocab,
             &resolved_fields,

@@ -1306,6 +1306,57 @@ class TestSearch:
         assert "warnings" not in body
 
 
+@pytest.mark.usefixtures("engine_enabled")
+class TestMultilingualPages:
+    """`include_multilingual=true`: every printing the search selects is on the page it returns.
+
+    The search widens to foreign printings and answers their ids, and the page is hydrated from
+    those ids. An id the hydration cannot find is dropped without an error, so these compare the
+    rows served with `total_cards`, never with the rows' own count.
+    """
+
+    # The tier set: five English printings and four foreign ones.
+    TIER_ROWS = 9
+
+    @staticmethod
+    def _page(api: APIResource, page: int = 1, **params: str) -> dict:
+        query = {"q": f"e:{TIER_SET_CODE}", "include_multilingual": "true", "page": str(page), **params}
+        return payload(dispatch(api, "/cards/search", urlencode(query)))
+
+    def test_foreign_printings_are_on_the_page(self, compat_corpus: APIResource):
+        body = self._page(compat_corpus, unique="prints")
+        ids = [card["id"] for card in body["data"]]
+        assert len(ids) == len(set(ids)) == body["total_cards"] == self.TIER_ROWS
+        assert set(TIER_FOREIGN_IDS) <= set(ids)
+        assert body["has_more"] is False
+        assert "next_page" not in body
+        served = {card["id"]: card for card in body["data"]}
+        assert (served[TIER_EGO_PT_ID]["lang"], served[TIER_EGO_PT_ID]["printed_name"]) == ("pt", "Ego à Deriva")
+
+    def test_a_card_whose_chosen_printing_is_foreign_is_not_dropped(self, compat_corpus: APIResource):
+        """`unique=cards` answers one printing per card, and the corpus pins Moorbound Ego's to the Spanish one."""
+        body = self._page(compat_corpus, unique="cards")
+        assert body["total_cards"] == len(body["data"]) == self.TIER_ROWS - len(TIER_FOREIGN_IDS)
+        assert TIER_EGO_ES_ID in {card["id"] for card in body["data"]}
+        assert body["has_more"] is False
+
+    def test_paging_reaches_every_printing_once(self, compat_corpus: APIResource, monkeypatch):
+        """Full pages, then a short last one that says it is the last."""
+        monkeypatch.setattr("api.scryfall_compat.routes.PAGE_SIZE", 4)
+        pages = [self._page(compat_corpus, page, unique="prints") for page in (1, 2, 3)]
+        assert [len(body["data"]) for body in pages] == [4, 4, 1]
+        assert [body["has_more"] for body in pages] == [True, True, False]
+        assert {body["total_cards"] for body in pages} == {self.TIER_ROWS}
+        ids = [card["id"] for body in pages for card in body["data"]]
+        assert len(set(ids)) == self.TIER_ROWS
+        assert set(TIER_FOREIGN_IDS) <= set(ids)
+
+    def test_the_default_page_stays_canonical(self, compat_corpus: APIResource):
+        body = self._page(compat_corpus, unique="prints", include_multilingual="false")
+        assert body["total_cards"] == len(body["data"]) == self.TIER_ROWS - len(TIER_FOREIGN_IDS)
+        assert {card["lang"] for card in body["data"]} == {"en"}
+
+
 class TestDisplayOptionsInTheQuery:
     """`unique:`, `order:`, `include:` and the rest, written in `q`, are display options and not terms.
 
@@ -1970,8 +2021,7 @@ class TestNamed:
         """A printed name that IS the query answers that printing, through the engine path too.
 
         Measured on api.scryfall.com 2026-09-25: `fuzzy=ego a deriva` is grn/212/pt and
-        `fuzzy=blitzschlag` the German Lightning Bolt. The printing is not canonical, which the
-        engine's by-id lookup does not reach, so the stage hands back the card it found.
+        `fuzzy=blitzschlag` the German Lightning Bolt. The printing is not canonical.
         """
         body = payload(dispatch(by_name_paths, "/cards/named", urlencode({"fuzzy": needle})))
         assert body["id"] == TIER_EGO_PT_ID
@@ -2432,6 +2482,11 @@ class TestByIdentifier:
         assert resp.status == falcon.HTTP_404
         assert payload(resp)["object"] == "error"
 
+    def test_a_foreign_printings_id_answers_that_printing(self, by_name_paths: APIResource):
+        """A foreign id is a card of its own, on both paths: the engine 404'd it where SQL found it."""
+        body = payload(dispatch(by_name_paths, f"/cards/{TIER_EGO_PT_ID}"))
+        assert (body["id"], body["lang"], body["printed_name"]) == (TIER_EGO_PT_ID, "pt", "Ego à Deriva")
+
     def test_a_segment_that_is_not_a_uuid_is_a_404(self, compat_corpus: APIResource):
         assert dispatch(compat_corpus, "/cards/not-an-id").status == falcon.HTTP_404
 
@@ -2535,6 +2590,19 @@ class TestCollection:
         assert body["object"] == "list"
         assert {card["id"] for card in body["data"]} == {BOLT_ID, BEAR_ID, DELVER_ID}
         assert body["not_found"] == []
+
+    def test_a_foreign_id_resolves_beside_a_canonical_and_an_unknown_one(self, by_name_paths: APIResource):
+        unknown = str(uuid.uuid4())
+        body = payload(
+            dispatch(
+                by_name_paths,
+                "/cards/collection",
+                method="POST",
+                body={"identifiers": [{"id": TIER_EGO_PT_ID}, {"id": unknown}, {"id": BOLT_ID}]},
+            ),
+        )
+        assert {card["id"] for card in body["data"]} == {TIER_EGO_PT_ID, BOLT_ID}
+        assert body["not_found"] == [{"id": unknown}]
 
     def test_unresolvable_identifiers_are_reported(self, compat_corpus: APIResource):
         body = payload(
@@ -2786,8 +2854,7 @@ class TestAllCards:
 
         magic.cards holds every language since all_cards became the feed: about 540k rows, where
         default_cards is about 114k. Without `is_canonical` the listing grew by every foreign
-        printing, and the engine's by-id lookup, which reads canonical printings only, does not
-        find those cards.
+        printing.
         """
         before, _ = self._every_page(compat_corpus)
         foreign = _bolt() | {"id": self.FOREIGN_BOLT_ID, "lang": "ja", "printed_name": "コンパット・ボルト"}

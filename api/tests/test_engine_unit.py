@@ -1436,6 +1436,40 @@ class TestFieldSelection:
         assert plain is not None
         assert plain["flavor_name"] is None
 
+    def test_a_foreign_printing_is_found_by_its_id(self, fresh_engine: Callable[[], QueryEngine]) -> None:
+        """Every id a widened query returns resolves by id, to the row the query returned."""
+        cards = json.loads(_FIXTURE.read_text())
+        english = cards[0]
+        foreign = dict(
+            english,
+            scryfall_id="0f0f0f0f-1111-4111-8111-0f0f0f0f0f0f",
+            is_canonical=False,
+            card_lang="ja",
+            printed_name="ブラック・ロータス",
+        )
+        e = fresh_engine()
+        e.reload([*cards, foreign])
+        fields = list(CARD_OBJECT_FIELDS)
+
+        total, rows = e.query(
+            filters=parse_scryfall_query('name="Black Lotus"'),
+            unique="printing",
+            limit=200,
+            fields=fields,
+            include_multilingual=True,
+        )
+        assert total == len(rows) == 1 + sum(card["card_name"] == "Black Lotus" for card in cards)
+        assert [e.card_by_scryfall_id(row["scryfall_id"], fields) for row in rows] == list(rows)
+
+        found = e.card_by_scryfall_id(foreign["scryfall_id"], ["name", "printed_name"])
+        assert found == {"name": "Black Lotus", "printed_name": "ブラック・ロータス"}
+        # Its English twin is still its own row, and an id nothing carries is still None.
+        assert e.card_by_scryfall_id(english["scryfall_id"], ["name", "printed_name"]) == {
+            "name": "Black Lotus",
+            "printed_name": None,
+        }
+        assert e.card_by_scryfall_id(str(uuid.uuid4()), fields) is None
+
     def test_requested_fields_returned_exactly(self, engine: QueryEngine) -> None:
         _, cards = _run(
             engine,

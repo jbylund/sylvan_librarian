@@ -19,7 +19,7 @@ use super::{
     bitmap_contains, bitmap_card_ids, compile_plane, eval_planes, split_planes,
     ArithOp, ArtistIndex, CardData, CardIndexes, Candidates, ColorField, NumExpr, NumField, RarityIndex,
     CollField, CmpOp, FilterExpr, InlineStr, Interner, ManaCost, CompatFields, OracleCard, OracleFace, Printing, PrintingFace, RelatedCard, TagIndex,
-    build_printing_by_scryfall_id, build_oracle_by_oracle_id, find_printing_by_scryfall_id, find_oracle_by_oracle_id,
+    build_printing_by_scryfall_id, build_oracle_by_oracle_id, find_printing_by_scryfall_id, find_oracle_by_oracle_id, lookup_printing_row_by_id,
     build_external_id_index, find_printing_by_external_id, EXT_MULTIVERSE, EXT_MTGO, EXT_ARENA, EXT_TCGPLAYER,
     fuzzy_similarity, fuzzy_name_match, autocomplete_names, iso8601_utc_to_epoch_secs, FuzzyOutcome,
     exact_name_match, collection_name_match, names_containing_all_words, printed_names_containing_all_words,
@@ -15724,8 +15724,46 @@ fn bilingual_store() -> (CardData, u16, u16) {
     data.indexes.langs = build_lang_index(&data.printings, &data.coll_vocab);
     data.indexes.foreign_langs = build_lang_index(&data.foreign, &data.coll_vocab);
     data.indexes.foreign_to_card = build_printing_to_card(&data.foreign_offsets);
+    data.indexes.foreign_by_scryfall_id = build_printing_by_scryfall_id(&data.foreign);
     data.indexes.printed_names = build_printed_name_index(&data.printings, &data.foreign, &data.strings, |p| p.printed_name_folded_id);
     (data, en, fr)
+}
+
+/// `lookup_printing_row_by_id` over both printing spaces: each id answers its own row and the card
+/// that row prints, a canonical row wins an id both spaces hold, and an unknown id is None.
+#[test]
+fn a_printing_id_resolves_in_either_space() {
+    let mut vocab = VocabInterner::new();
+    let cards = (1..=3).map(|i| stub_card(i, 0, &[], &mut vocab)).collect();
+    // Card 1 has no foreign printing, so an annex index is never also its card's index.
+    let mut data = store_of(cards, &[1, 2, 1], vocab);
+    for (p, id) in data.printings.iter_mut().zip([0x40, 0x10, 0x30, 0x20]) {
+        p.scryfall_id = id;
+    }
+    // 0x30 is card 1's canonical printing AND, impossibly in real data, card 2's foreign one.
+    data.foreign = [0xF0, 0xA0, 0x30].iter().map(|&id| stub_printing(id, id, None)).collect();
+    data.foreign_offsets = vec![0, 1, 1, 3];
+    data.indexes.printing_by_scryfall_id = build_printing_by_scryfall_id(&data.printings);
+    data.indexes.foreign_by_scryfall_id = build_printing_by_scryfall_id(&data.foreign);
+    data.indexes.foreign_to_card = build_printing_to_card(&data.foreign_offsets);
+    let bytes = rkyv::to_bytes::<Error>(&data).expect("serialize");
+    let a = rkyv::access::<Archived<CardData>, Error>(&bytes).expect("access");
+
+    let expected = [
+        (0x40, 0, &a.printings[0]),
+        (0x10, 1, &a.printings[1]),
+        (0x30, 1, &a.printings[2]),
+        (0x20, 2, &a.printings[3]),
+        (0xF0, 0, &a.foreign[0]),
+        (0xA0, 2, &a.foreign[1]),
+    ];
+    for (id, cid, row) in expected {
+        let (got_cid, got_row) = lookup_printing_row_by_id(a, id).expect("a stored id resolves");
+        assert_eq!(got_cid, cid, "card of {id:#x}");
+        assert!(std::ptr::eq(got_row, row), "row of {id:#x}");
+    }
+    assert!(lookup_printing_row_by_id(a, 0xDEAD).is_none(), "absent id");
+    assert!(lookup_printing_row_by_id(a, 0).is_none(), "null id");
 }
 
 #[test]
