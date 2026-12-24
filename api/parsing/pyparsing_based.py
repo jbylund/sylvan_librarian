@@ -73,6 +73,9 @@ _FP_TERM_END_OPS = frozenset("><=!:-")
 # Goes inside a regex character class, so it must not contain `]`, `\`, `^` or `-`.
 _VALUE_PUNCT = "~,"
 
+# The `'` in `urza's`, and in a half-typed `urza'`: spans.is_word_apostrophe as a regex.
+_WORD_APOSTROPHE = r"(?<=\w)'(?=\w|\Z)"
+
 
 def make_regex_pattern(words: Iterable[str]) -> Regex:
     """Create a regex pattern for matching words with word boundaries.
@@ -237,7 +240,8 @@ def create_basic_parsers() -> dict[str, ParserElement]:
     # bare words can start with accented letters like "Éowyn" (#649) without also
     # allowing a leading digit. _VALUE_PUNCT may start, continue and end a word.
     word_start = rf"(?:[^\W\d]|[{_VALUE_PUNCT}])"
-    word = Regex(rf"{word_start}[\w{_VALUE_PUNCT}-]*[\w{_VALUE_PUNCT}]|{word_start}").set_parse_action(make_word)
+    word_end = rf"(?:[\w{_VALUE_PUNCT}]|{_WORD_APOSTROPHE})"
+    word = Regex(rf"{word_start}(?:(?:[\w{_VALUE_PUNCT}-]|{_WORD_APOSTROPHE})*{word_end})?").set_parse_action(make_word)
 
     literal_number = float_number | integer
     # Signed literals are wired into the right-hand side of a numeric comparison only (see
@@ -245,7 +249,7 @@ def create_basic_parsers() -> dict[str, ParserElement]:
     negative_float = Regex(r"-\d+\.\d*").set_parse_action(lambda t: float(t[0]))
     negative_integer = Regex(r"-\d+\b").set_parse_action(lambda t: int(t[0]))
     signed_literal_number = negative_float | negative_integer | literal_number
-    string_value_word = Regex(rf"[\w{_VALUE_PUNCT}][\w.{_VALUE_PUNCT}-]*")
+    string_value_word = Regex(rf"[\w{_VALUE_PUNCT}](?:[\w.{_VALUE_PUNCT}-]|{_WORD_APOSTROPHE})*")
 
     return {
         "attrop": attrop,
@@ -425,7 +429,7 @@ def create_all_condition_parsers(basic_parsers: dict, mana_parsers: dict, color_
         | attr_attr_condition
     )
 
-    hyphenated_condition = text_attr_word + Literal(":") + Regex(rf"[\w{_VALUE_PUNCT}][\w{_VALUE_PUNCT}-]*")
+    hyphenated_condition = text_attr_word + Literal(":") + Regex(rf"[\w{_VALUE_PUNCT}](?:[\w{_VALUE_PUNCT}-]|{_WORD_APOSTROPHE})*")
     hyphenated_condition.set_parse_action(make_binary_operator_node)
 
     return {
@@ -627,7 +631,9 @@ def _get_implicit_and_tokenizer() -> ParserElement:
 
     float_tok = Regex(r"\b\d+\.\d*\b").set_parse_action(lambda t: t[0])
 
-    string_value_tok = Regex(rf"[\w{_VALUE_PUNCT}]([\w.{_VALUE_PUNCT}-]*[\w.{_VALUE_PUNCT}])?").set_parse_action(lambda t: t[0])
+    string_value_tok = Regex(
+        rf"[\w{_VALUE_PUNCT}](?:(?:[\w.{_VALUE_PUNCT}-]|{_WORD_APOSTROPHE})*(?:[\w.{_VALUE_PUNCT}]|{_WORD_APOSTROPHE}))?"
+    ).set_parse_action(lambda t: t[0])
 
     curly_mana_symbol = Regex(r"\{[^}]+\}")
     # Mirrors create_mana_parsers' simple_mana_symbol (#954): any letter or digit, so a bare run

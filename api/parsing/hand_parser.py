@@ -31,7 +31,7 @@ from api.parsing.nodes import (
     flatten_nested_operations,
 )
 from api.parsing.query_budget import MAX_GROUP_DEPTH, QueryBudgetExceeded
-from api.parsing.spans import QUOTE_CHARS, brace_close_index, find_close_index, unescape
+from api.parsing.spans import QUOTE_CHARS, brace_close_index, find_close_index, is_word_apostrophe, unescape
 
 # ── Alias → parser-class lookup ──────────────────────────────────────────────
 
@@ -140,6 +140,13 @@ def _is_word_start(c: str) -> bool:
 def _is_word_cont(c: str) -> bool:
     """ASCII identifier continuation, or any Unicode letter (#649)."""
     return c in _WORD_CONT or c.isalpha()
+
+
+def _scan_word_end(src: str, j: int) -> int:
+    """Advance *j* past word characters, and the apostrophes that belong to the word (`urza's`)."""
+    while j < len(src) and (_is_word_cont(src[j]) or is_word_apostrophe(src, j)):
+        j += 1
+    return j
 
 
 # ── Lexer ─────────────────────────────────────────────────────────────────────
@@ -318,9 +325,9 @@ def tokenize(src: str) -> list[Token]:  # noqa: C901, PLR0912, PLR0915
                 j += 1
                 while j < n and src[j] in _DIGIT:
                     j += 1
-            if j < n and _is_word_cont(src[j]):
-                while j < n and _is_word_cont(src[j]):
-                    j += 1
+            word_end = _scan_word_end(src, j)
+            if word_end > j:
+                j = word_end
                 tokens.append(Token(TT.WORD, src[pos:j], start, sb))
             elif "." in src[pos:j]:
                 tokens.append(Token(TT.NUMBER, float(src[pos:j]), start, sb, raw=src[pos:j]))
@@ -331,9 +338,7 @@ def tokenize(src: str) -> list[Token]:  # noqa: C901, PLR0912, PLR0915
 
         # Word
         if _is_word_start(c):
-            j = pos + 1
-            while j < n and _is_word_cont(src[j]):
-                j += 1
+            j = _scan_word_end(src, pos + 1)
             tokens.append(Token(TT.WORD, src[pos:j], start, sb))
             pos = j
             continue
