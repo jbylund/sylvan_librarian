@@ -9,7 +9,6 @@ import time
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
-import orjson
 import pytest
 import requests
 import zstandard as zstd
@@ -22,6 +21,7 @@ from api.scryfall_bulk_data_fetcher import (
     BulkDataParseError,
     ScryfallBulkDataFetcher,
 )
+from api.utils import jsonlib
 
 if TYPE_CHECKING:
     import pathlib
@@ -48,7 +48,7 @@ def _write_cache_file(cache_dir: pathlib.Path, raw_json: bytes) -> pathlib.Path:
 
 def _scryfall_jsonl(cards: list[dict]) -> bytes:
     """Produce a Scryfall-style JSONL dump: one compact JSON object per line."""
-    return b"".join(orjson.dumps(card) + b"\n" for card in cards)
+    return b"".join(jsonlib.dumps(card) + b"\n" for card in cards)
 
 
 def _mock_streaming_response(chunks: list[bytes] | object) -> MagicMock:
@@ -330,7 +330,7 @@ class TestStreamDataForKeyParseCoverage:
     def test_whole_array_on_one_line_raises(self, fetcher: ScryfallBulkDataFetcher, tmp_path: pathlib.Path) -> None:
         """A dump that reverts to a single-line JSON array parses as a list, yields no cards, and must raise."""
         cards = [_padded_card(i) for i in range(1200)]  # ~1.2MB as a single line
-        _write_cache_file(tmp_path, orjson.dumps(cards) + b"\n")
+        _write_cache_file(tmp_path, jsonlib.dumps(cards) + b"\n")
 
         with patch.object(fetcher, "list_bulk_data", return_value=_FAKE_BULK_DATA), pytest.raises(BulkDataParseError):
             list(fetcher.stream_data_for_key(BulkDataKey.DEFAULT_CARDS))

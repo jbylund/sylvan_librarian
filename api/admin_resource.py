@@ -39,7 +39,6 @@ from typing import TYPE_CHECKING, Any
 # name is absent at runtime and resolution raises UnresolvableAnnotationError — by design, rather than
 # silently losing coercion. Same reason api_resource keeps Sequence at runtime.
 import falcon  # noqa: TC002
-import orjson
 import psycopg
 import requests
 from cachebox import TTLCache
@@ -51,7 +50,7 @@ from api.settings import settings
 from api.tag_import import import_art_tags as _import_art_tags
 from api.tag_import import import_oracle_tags as _import_oracle_tags
 from api.tag_import import import_scryfall_representatives as _import_scryfall_representatives
-from api.utils import db_utils, multiprocessing_utils
+from api.utils import db_utils, jsonlib, multiprocessing_utils
 from api.utils.caching import cached
 from api.utils.http_utils import make_user_agent
 from api.utils.page_rendering import serve_static_file
@@ -772,7 +771,7 @@ class AdminResource:
         logger.info("Updating %d cards with is:%s", len(card_names), is_tag)
         # Update cards in database with the new is: tag
         updated_count = 0
-        new_tag = orjson.dumps({is_tag: True}).decode("utf-8")
+        new_tag = jsonlib.dumps_str({is_tag: True})
         with self.app_context.writer_pool.connection() as conn, conn.cursor() as cursor:
             # Use SQL update with jsonb concatenation to add the is: tag
             for card_name_batch in itertools.batched(sorted(card_names), 500):
@@ -865,7 +864,7 @@ class AdminResource:
         logger.info("Updating %d printings with is:%s", len(printings), is_tag)
         # Update cards in database with the new is: tag
         updated_count = 0
-        new_tag = orjson.dumps({is_tag: True}).decode("utf-8")
+        new_tag = jsonlib.dumps_str({is_tag: True})
         scryfall_ids = {p["id"] for p in printings}
         with self.app_context.writer_pool.connection() as conn, conn.cursor() as cursor:
             # Use SQL update with jsonb concatenation to add the is: tag
@@ -1162,7 +1161,7 @@ class AdminResource:
                 )
                 response = self._session.get(base_url, params=params, timeout=30)
                 response.raise_for_status()
-                data = orjson.loads(response.content)
+                data = jsonlib.loads(response.content)
 
                 total_cards = data.get("total_cards", 1) or 1
 
