@@ -37,7 +37,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from api.parsing import parse_scryfall_query
-from card_engine import QueryEngine, UnknownFieldError
+from api.scryfall_compat.objects import CARD_OBJECT_FIELDS
+from card_engine import ENGINE_COLUMNS, QueryEngine, UnknownFieldError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -397,15 +398,17 @@ class TestCollectionOperators:
         assert total_pw == 17
         assert total_creature == 1
 
-    def test_type_eq_exact(self, engine: QueryEngine) -> None:
-        # 34 creature printings are exactly {Creature} (the 33 pre-existing
-        # ones plus Monastery Messenger); Cathedral Membrane is {Artifact,
-        # Creature}, not exactly {Creature}. Both planeswalkers carry
-        # Legendary too, so t=planeswalker matches nothing.
+    def test_type_eq_is_type_colon(self, engine: QueryEngine) -> None:
+        # `t=` IS `t:`, not set equality. Measured on api.scryfall.com 2026-08-16:
+        # `t=creature e:khm` is 151 and `t:creature e:khm` is 151, `t=legendary e:khm` is 42 and
+        # `t:legendary e:khm` is 42. Set equality answered only the cards whose WHOLE type list is
+        # the one word -- 34 here rather than 35, and 0 planeswalkers rather than 17, because both
+        # fixture planeswalkers carry Legendary too.
         total_creature, _ = _run(engine, "t=creature")
         total_pw, _ = _run(engine, "t=planeswalker")
-        assert total_creature == 34
-        assert total_pw == 0
+        assert (total_creature, total_pw) == (_run(engine, "t:creature")[0], _run(engine, "t:planeswalker")[0])
+        assert total_creature == 35
+        assert total_pw == 17
 
     def test_type_lt_matches_nothing(self, engine: QueryEngine) -> None:
         # Proper subset of {Creature} is the empty type set — no card is typeless.
@@ -417,12 +420,16 @@ class TestCollectionOperators:
         total, _ = _run(engine, "t!=creature")
         assert total == 56
 
-    def test_keyword_eq_exact(self, engine: QueryEngine) -> None:
-        # Shivan Dragon has exactly {flying}; Serra Angel has {flying, vigilance}.
+    def test_keyword_eq_is_keyword_colon(self, engine: QueryEngine) -> None:
+        # `kw=` IS `kw:`. Measured on api.scryfall.com 2026-08-16: `kw=flying e:khm` is 28,
+        # exactly `kw:flying`'s 28. Set equality reached only the cards whose ONLY keyword is
+        # Flying -- Shivan Dragon here, and never Serra Angel, who also has vigilance.
         total_shivan, _ = _run(engine, 'keyword=flying name="Shivan Dragon"')
         total_serra, _ = _run(engine, 'keyword=flying name="Serra Angel"')
+        assert total_shivan == _run(engine, 'keyword:flying name="Shivan Dragon"')[0]
+        assert total_serra == _run(engine, 'keyword:flying name="Serra Angel"')[0]
         assert total_shivan == 5
-        assert total_serra == 0
+        assert total_serra == 7
 
     def test_keyword_gt_contains_plus_more(self, engine: QueryEngine) -> None:
         total_serra, _ = _run(engine, 'keyword>flying name="Serra Angel"')
@@ -712,13 +719,38 @@ class TestDevotion:
         total, _ = _run(engine, 'devotion={R} name="Shivan Dragon"')
         assert total == 0
 
-    def test_devotion_eq_rejects_extra_colors(self, engine: QueryEngine) -> None:
-        # Boggart Ram-Gang has devotion {R: 3, G: 3}; exactly-{R:3} must not match,
-        # but exactly-{R:3, G:3} must.
+    def test_devotion_eq_counts_the_queried_color_only(self, engine: QueryEngine) -> None:
+        # A COLOR THE QUERY LEFT OUT IS NOT A CONSTRAINT. Boggart Ram-Gang ({R/G}{R/G}{R/G}) has
+        # devotion {R: 3, G: 3}, and `devotion={r}{r}{r}` matches it on api.scryfall.com
+        # (2026-08-16) -- its devotion to RED is exactly 3, and its greenness is not asked about.
+        # This used to demand every unqueried color be zero and answered 0; the same rule made
+        # `devotion={r} e:khm t:creature` 15 where Scryfall answers 20.
         total_r3, _ = _run(engine, 'devotion={R}{R}{R} name="Boggart Ram-Gang"')
+        assert total_r3 == 4
+
+        # A MULTI-COLOR PLAIN VALUE IS A SHAPE SCRYFALL REFUSES, not one it answers differently:
+        # `devotion:{r}{g}` comes back with every card and the warning "Invalid expression
+        # `devotion:{r}{g}` was ignored. Devotion can only match single color or hybrid mana."
+        # Re-measured 2026-08-17: `e:khm t:creature devotion:{r}{g}` is the whole of
+        # `e:khm t:creature`, and `!"Boggart Ram-Gang" devotion={r}{r}{r}{g}{g}{g}` comes back
+        # with all five of its printings under that same warning.
+        #
+        # So the measure this leaf computes has no reference answer here and is not asserted
+        # against one; what IS pinned is that the leaf does not crash and stays self-consistent.
+        # Every value Scryfall DOES answer -- a single color, or a hybrid, whose two lanes are
+        # equal by construction -- has one symbol count, which is the target it compares against.
+        #
+        # THE ANSWER MOVED WHEN THE MEASURE BECAME DISTINCT PIPS, and only on this refused shape.
+        # Boggart Ram-Gang is {R/G}{R/G}{R/G}: three pips, each red AND green. The summed lanes
+        # read 6 against a target of 3 and the row missed; the pip count reads 3, which is what
+        # its devotion to red-or-green actually is, and the row matches. Neither number is
+        # Scryfall's, because Scryfall answers this query with the whole corpus.
         total_r3g3, _ = _run(engine, 'devotion={R}{R}{R}{G}{G}{G} name="Boggart Ram-Gang"')
-        assert total_r3 == 0
-        assert total_r3g3 == 4
+        total_r6, _ = _run(engine, 'devotion={R}{R}{R}{R}{R}{R} name="Boggart Ram-Gang"')
+        assert total_r3g3 == 4, "three pips that are red or green, against a target of 3"
+        # Red ALONE is a single-lane query, which the pip correction cannot touch -- one bit cannot
+        # be matched twice by one pip -- so this stays exactly what it was: devotion to red is 3.
+        assert total_r6 == 0, "and red alone is 3, not 6"
 
     def test_devotion_le_subset(self, engine: QueryEngine) -> None:
         # Shivan Dragon {R: 2} is a subset of {R: 2}; Boggart Ram-Gang {R: 3, G: 3} is not
@@ -1264,6 +1296,59 @@ class TestOffsetPagination:
         assert total >= 1
 
 
+class TestSamplePreferred:
+    """The random draw takes a FILTER, and the pool it samples is that filter's own answer."""
+
+    @staticmethod
+    def _corpus() -> list[dict]:
+        """Twelve cards, every third one an extra — close to the real store's share of the class."""
+        return [
+            {
+                "card_name": f"Card {i}",
+                "oracle_id": f"o{i}",
+                "scryfall_id": str(uuid.UUID(int=i)),
+                "card_is_tags": {"extra": True} if i % 3 == 0 else {},
+            }
+            for i in range(12)
+        ]
+
+    def test_unfiltered_draw_reaches_every_card(self, fresh_engine: Callable[[], QueryEngine]) -> None:
+        e = fresh_engine()
+        e.reload(self._corpus())
+        drawn = list(e.sample_preferred(12))
+        assert len(drawn) == 12, "no filter means the whole corpus is the pool, extras included"
+
+    def test_a_filtered_draw_samples_only_matching_cards(self, fresh_engine: Callable[[], QueryEngine]) -> None:
+        """Over enough seeds that a leak shows: the draw is random, the membership is not.
+
+        This is the assertion the front page needed and could not have: `/random_search` sampled
+        `0..n_cards` inside the store, so no route above it could exclude anything.
+        """
+        e = fresh_engine()
+        e.reload(self._corpus())
+        allowed = {c["name"] for c in _run(e, "-is:extra", unique="card")[1]}
+        assert len(allowed) == 8, "8 of the 12 fixture cards are not extras"
+
+        for _ in range(40):
+            drawn = list(e.sample_preferred(3, filters=parse_scryfall_query("-is:extra")))
+            assert len(drawn) == 3, "the filter admits 8 cards, so 3 are always available"
+            for card in drawn:
+                assert card["name"] in allowed, f"{card['name']} is an is:extra card the filter excluded"
+
+    def test_the_pool_is_the_querys_answer(self, fresh_engine: Callable[[], QueryEngine]) -> None:
+        """Asking for more than the filter admits yields the filter's answer EXACTLY.
+
+        The equality is the point: "what may this draw return" and "what does a search for that
+        query return" are one question with one implementation, so the two cannot drift apart.
+        """
+        e = fresh_engine()
+        e.reload(self._corpus())
+        total, matching = _run(e, "-is:extra", unique="card")
+        drawn = list(e.sample_preferred(12, filters=parse_scryfall_query("-is:extra")))
+        assert len(drawn) == total == 8, "the pool is the match set, not the corpus"
+        assert sorted(c["name"] for c in drawn) == sorted(c["name"] for c in matching)
+
+
 class TestFieldSelection:
     """fields= selects which keys come back per card; None keeps the historical 9."""
 
@@ -1280,6 +1365,110 @@ class TestFieldSelection:
             "set_name",
             "type_line",
         }
+
+    def test_loyalty_is_the_printed_string_from_the_engine(self, engine: QueryEngine) -> None:
+        """`loyalty` comes from planeswalker_loyalty_text, not the u8 the planner filters on.
+
+        The numeric column is an `Option<u8>` -- "always 1-12" -- so it cannot carry "X" (Nissa,
+        Steward of Elements) or "1+*". Before this field existed the key was served by nothing, and
+        every planeswalker's card object came back without it.
+        """
+        _, cards = _run(engine, "t:planeswalker", unique="card", fields=["name", "loyalty"])
+        assert cards, "the fixture corpus has planeswalkers"
+        assert all(c["loyalty"] for c in cards), f"every planeswalker reports a loyalty: {cards}"
+        assert {c["name"]: c["loyalty"] for c in cards} == {
+            "Jace, the Mind Sculptor": "3",
+            "Nicol Bolas, Planeswalker": "5",
+        }
+
+        # A card with no loyalty reports none, rather than a zero the u8 would have implied.
+        _, bolt = _run(engine, 'name="Lightning Bolt"', unique="card", limit=1, fields=["name", "loyalty"])
+        assert bolt[0]["loyalty"] is None
+
+    def test_engine_columns_feed_every_key_the_loader_reads(self, fresh_engine: Callable[[], QueryEngine]) -> None:
+        """A reload from rows projected to exactly ENGINE_COLUMNS still answers `loyalty`.
+
+        The production reload SELECTs ENGINE_COLUMNS and nothing else, so a key card_from_pydict()
+        reads that is missing from the list is silently None on every card -- the archive builds,
+        every query answers, and the field is just absent. The test above cannot see that: it
+        reloads from the raw fixture dicts, which carry every key regardless of the list.
+
+        This one simulates the SQL row shape -- each fixture card cut down to ENGINE_COLUMNS, with
+        None where the fixture has no value, exactly as psycopg returns a row -- and asserts the
+        printed loyalty survives. It failed before planeswalker_loyalty_text joined the list: the
+        column existed, the import filled it, and the SELECT never fetched it.
+        """
+        cards = json.loads(_FIXTURE.read_text())
+        projected = [{col: card.get(col) for col in ENGINE_COLUMNS} for card in cards]
+        e = fresh_engine()
+        e.reload(projected)
+
+        _, walkers = _run(e, "t:planeswalker", unique="card", fields=["name", "loyalty"])
+        assert {c["name"]: c["loyalty"] for c in walkers} == {
+            "Jace, the Mind Sculptor": "3",
+            "Nicol Bolas, Planeswalker": "5",
+        }, "a field the SELECT list does not fetch is silently absent from every card object"
+
+    def test_every_card_object_field_resolves_and_flavor_name_is_the_printings(
+        self, fresh_engine: Callable[[], QueryEngine]
+    ) -> None:
+        """CARD_OBJECT_FIELDS is served in full, and `flavor_name` is the printing's own.
+
+        `resolve_fields` refuses the WHOLE list on one unknown name, and routes.py treats any
+        engine exception as "fall back to SQL" -- so a single field the table does not serve turns
+        every engine card-object lookup into a silent, permanent SQL fallback with nothing red
+        anywhere. That is what `flavor_name` did: the store carried Printing.flavor_name_id and the
+        list asked for the key, but no FIELD_TABLE row emitted it.
+        """
+        cards = json.loads(_FIXTURE.read_text())
+        godzilla = dict(cards[0], flavor_name="Godzilla, King of the Monsters")
+        e = fresh_engine()
+        e.reload([godzilla, *cards[1:]])
+
+        row = e.card_by_scryfall_id(godzilla["scryfall_id"], list(CARD_OBJECT_FIELDS))
+        assert row is not None
+        assert row.keys() == set(CARD_OBJECT_FIELDS), "every card-object field is served by the engine"
+        assert row["flavor_name"] == "Godzilla, King of the Monsters"
+
+        # Absent where Scryfall omits the key, not "" -- the object builder splats the key in only
+        # when the value is truthy, so None is what keeps it off the ~99.5% of printings without one.
+        plain = e.card_by_scryfall_id(cards[1]["scryfall_id"], list(CARD_OBJECT_FIELDS))
+        assert plain is not None
+        assert plain["flavor_name"] is None
+
+    def test_a_foreign_printing_is_found_by_its_id(self, fresh_engine: Callable[[], QueryEngine]) -> None:
+        """Every id a widened query returns resolves by id, to the row the query returned."""
+        cards = json.loads(_FIXTURE.read_text())
+        english = cards[0]
+        foreign = dict(
+            english,
+            scryfall_id="0f0f0f0f-1111-4111-8111-0f0f0f0f0f0f",
+            is_canonical=False,
+            card_lang="ja",
+            printed_name="ブラック・ロータス",
+        )
+        e = fresh_engine()
+        e.reload([*cards, foreign])
+        fields = list(CARD_OBJECT_FIELDS)
+
+        total, rows = e.query(
+            filters=parse_scryfall_query('name="Black Lotus"'),
+            unique="printing",
+            limit=200,
+            fields=fields,
+            include_multilingual=True,
+        )
+        assert total == len(rows) == 1 + sum(card["card_name"] == "Black Lotus" for card in cards)
+        assert [e.card_by_scryfall_id(row["scryfall_id"], fields) for row in rows] == list(rows)
+
+        found = e.card_by_scryfall_id(foreign["scryfall_id"], ["name", "printed_name"])
+        assert found == {"name": "Black Lotus", "printed_name": "ブラック・ロータス"}
+        # Its English twin is still its own row, and an id nothing carries is still None.
+        assert e.card_by_scryfall_id(english["scryfall_id"], ["name", "printed_name"]) == {
+            "name": "Black Lotus",
+            "printed_name": None,
+        }
+        assert e.card_by_scryfall_id(str(uuid.uuid4()), fields) is None
 
     def test_requested_fields_returned_exactly(self, engine: QueryEngine) -> None:
         _, cards = _run(
@@ -1338,14 +1527,60 @@ class TestFieldSelection:
         assert legalities["modern"] == "legal"
         assert set(legalities.values()) <= {"legal", "not_legal", "restricted", "banned"}
 
-    def test_color_identity_is_wubrg_ordered(self, engine: QueryEngine) -> None:
-        # Any multicolor card: letters come back in WUBRG order regardless of storage order.
+    def test_color_identity_is_alphabetically_ordered(self, engine: QueryEngine) -> None:
+        # Any multicolor card: letters come back ALPHABETICALLY, regardless of storage order.
+        #
+        # This read WUBRG until it was checked against the data. Of the 540,484 printings in the
+        # 2026-08-16 all_cards bulk, every one of the 54,463 multi-colour `colors` arrays, all
+        # 96,030 multi-colour `color_identity` arrays and all 37,956 multi-symbol `produced_mana`
+        # arrays is in ascending letter order — and only 10,663 of the `colors` arrays are ALSO
+        # WUBRG-ordered. Scryfall serves ["R","U"] for Fire // Ice and ["B","G","R","U","W"] for
+        # Invasion of Alara; WUBRG was the coincidence and the alphabet is the rule.
         _, cards = _run(engine, "id>=rg", unique="card", limit=5, fields=["name", "color_identity"])
-        order = {letter: i for i, letter in enumerate("WUBRGC")}
         for card in cards:
             letters = card["color_identity"]
-            assert letters == tuple(sorted(letters, key=order.__getitem__))
+            assert letters == tuple(sorted(letters))
             assert {"R", "G"} <= set(letters)
+
+
+class TestCardsByScryfallIds:
+    """`cards_by_scryfall_ids`: a page of cards by id in one call, as `card_by_scryfall_id` answers each."""
+
+    FOREIGN_ID = "0f0f0f0f-2222-4222-8222-0f0f0f0f0f0f"
+    ABSENT_ID = "dededede-2222-4222-8222-dededededede"
+
+    @pytest.fixture(name="multilingual_engine")
+    def multilingual_engine_fixture(self, fresh_engine: Callable[[], QueryEngine]) -> QueryEngine:
+        """The fixture corpus plus one foreign printing, which the store keeps apart from the canonical ones."""
+        cards = json.loads(_FIXTURE.read_text())
+        foreign = dict(cards[0], scryfall_id=self.FOREIGN_ID, is_canonical=False, card_lang="ja", printed_name="外国語版")
+        e = fresh_engine()
+        e.reload([*cards, foreign])
+        return e
+
+    def test_every_printing_is_the_row_its_own_lookup_answers(self, multilingual_engine: QueryEngine) -> None:
+        fields = list(CARD_OBJECT_FIELDS)
+        ids = [card["scryfall_id"] for card in reversed(json.loads(_FIXTURE.read_text()))]
+        ids.insert(1, self.FOREIGN_ID)
+        rows = multilingual_engine.cards_by_scryfall_ids(ids, fields)
+        assert [row["scryfall_id"] for row in rows] == ids
+        assert rows == [multilingual_engine.card_by_scryfall_id(card_id, fields) for card_id in ids]
+        assert rows[1]["printed_name"] == "外国語版"
+
+    def test_an_absent_id_holds_its_place_and_a_repeated_one_is_answered_twice(self, multilingual_engine: QueryEngine) -> None:
+        bolt, sol = "Lightning Bolt", "Sol Ring"
+        by_name = {card["card_name"]: card["scryfall_id"] for card in json.loads(_FIXTURE.read_text())}
+        ids = [by_name[sol], self.ABSENT_ID, by_name[bolt], "", by_name[sol]]
+        rows = multilingual_engine.cards_by_scryfall_ids(ids, ["name"])
+        assert rows == [{"name": sol}, None, {"name": bolt}, None, {"name": sol}]
+
+    def test_no_ids_is_no_rows(self, multilingual_engine: QueryEngine) -> None:
+        assert multilingual_engine.cards_by_scryfall_ids([], ["name"]) == []
+
+    def test_an_unknown_field_is_refused(self, multilingual_engine: QueryEngine) -> None:
+        """Refused for the call, whatever it asks for, so a bad list cannot hide behind a page of misses."""
+        with pytest.raises(UnknownFieldError):
+            multilingual_engine.cards_by_scryfall_ids([self.ABSENT_ID], ["name", "no_such_field"])
 
 
 class TestExplain:
@@ -1535,3 +1770,68 @@ class TestRouterDispatchScope:
                 assert picked[0] in scope, f"{query}@{limit}: picked {picked[0]}, which this acquire cannot run"
                 checked += 1
         assert checked, "no query in PLANE_QUERIES acquired through a plane or candidate list"
+
+
+class TestManyFacedText:
+    """A card with more than two faces has no searchable rules text.
+
+    Measured on api.scryfall.com 2026-10-04, each scoped `!"Who // What // When // Where // Why"`
+    (five instants): `o:target`, `o:destroy`, `o:"destroy target artifact"`, `o:/target/` and `o:/./`
+    are 404, and `o:/^$/` is 1 -- the text is there, and empty. The three-faced Smelt // Herd // Saw
+    is the same, and a two-faced split card is searched through its faces as ever.
+    """
+
+    _FACES = (
+        ("Who", "Target player gains X life."),
+        ("What", "Destroy target artifact."),
+        ("When", "Counter target creature spell."),
+        ("Where", "Destroy target land."),
+        ("Why", "Destroy target enchantment."),
+    )
+
+    @classmethod
+    def _row(cls, face_count: int) -> dict:
+        """A split card of the first `face_count` faces, shaped as the import writes a merged row."""
+        faces = cls._FACES[:face_count]
+        name = " // ".join(face_name for face_name, _text in faces)
+        return {
+            "card_name": name,
+            "card_name_folded": name.lower(),
+            "card_layout": "split",
+            "type_line": " // ".join(["Instant"] * face_count),
+            "card_types": ["Instant"],
+            "oracle_id": str(uuid.uuid4()),
+            "scryfall_id": str(uuid.uuid4()),
+            "oracle_text": "\n//\n".join(text for _face_name, text in faces),
+            "card_faces": [
+                {"name": face_name, "type_line": "Instant", "oracle_text": text, "mana_cost": "{W}"} for face_name, text in faces
+            ],
+        }
+
+    @pytest.fixture(name="faced_engine")
+    def faced_engine_fixture(self, fresh_engine: Callable[[], QueryEngine]) -> QueryEngine:
+        e = fresh_engine()
+        e.reload([self._row(face_count) for face_count in (2, 3, 5)])
+        return e
+
+    @staticmethod
+    def _found(engine: QueryEngine, query: str) -> set[str]:
+        return set(_names(_run(engine, query, fields=["name"])[1]))
+
+    @pytest.mark.parametrize("query", ["o:target", "o:destroy", 'o:"destroy target artifact"', "o:/target/", "o:/./"])
+    def test_only_the_two_faced_card_is_found_through_its_text(self, faced_engine: QueryEngine, query: str) -> None:
+        assert self._found(faced_engine, query) == {"Who // What"}
+
+    def test_the_text_of_the_others_is_there_and_empty(self, faced_engine: QueryEngine) -> None:
+        assert self._found(faced_engine, "o:/^$/") == {"Who // What // When", "Who // What // When // Where // Why"}
+
+    def test_a_negated_term_keeps_them(self, faced_engine: QueryEngine) -> None:
+        assert self._found(faced_engine, "-o:target") == {"Who // What // When", "Who // What // When // Where // Why"}
+
+    def test_the_name_and_the_type_still_find_all_three(self, faced_engine: QueryEngine) -> None:
+        assert len(self._found(faced_engine, "name:what")) == 3
+        assert len(self._found(faced_engine, "t:instant")) == 3
+
+    def test_the_emitted_text_is_untouched(self, faced_engine: QueryEngine) -> None:
+        _total, cards = _run(faced_engine, 'name:"why"', fields=["name", "oracle_text"])
+        assert cards == [{"name": "Who // What // When // Where // Why", "oracle_text": self._row(5)["oracle_text"]}]
