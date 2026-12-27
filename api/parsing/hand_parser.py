@@ -352,6 +352,23 @@ class ParseError(ValueError):
     """Raised when the parser encounters unexpected token structure."""
 
 
+def _mana_part(tok: Token) -> str:
+    """Validate each part before joining so its position still refers to the original query."""
+    # The lexer keeps a braced symbol together. In '{W/P}P' only the final, bare P is invalid,
+    # so searching the joined value for the first P would point inside a valid symbol.
+    text = tok.text.upper()
+    invalid = first_invalid_mana_symbol(text)
+    if invalid is not None:
+        pos = tok.pos
+        if tok.type in (TT.WORD, TT.NUMBER):
+            # Count source characters: a number can lose leading zeros and uppercasing can expand a letter.
+            pos += next(i for i, char in enumerate(tok.text) if invalid in char.upper())
+        msg = f"Invalid mana symbol {invalid!r} at position {pos}"
+        raise ParseError(msg)
+    # Use the source spelling for diagnostics only. Preserve the existing numeric value (#1132).
+    return str(tok.value) if tok.type == TT.NUMBER else text
+
+
 def _name_node(value: str) -> CardBinaryOperatorNode:
     return CardBinaryOperatorNode(CardAttributeNode("name", ParserClass.TEXT), ":", StringValueNode(value))
 
@@ -727,35 +744,19 @@ class Parser:
 
     def parse_mana_value(self) -> QueryNode:
         """Parse a mana cost value: a sequence of mana symbols, words, or numbers (no gaps)."""
-        tok = self.peek()
-        if tok.type == TT.QUOTED:
-            self.consume()
-            value = str(tok.value).upper()
-        else:
-            parts: list[str] = []
-            while True:
-                t = self.peek()
-                if t.type == TT.MANA or t.type in (TT.WORD, TT.NUMBER):
-                    if parts and t.space_before:
-                        break
-                    self.consume()
-                    parts.append(str(t.value))
-                else:
-                    break
-            if not parts:
-                msg = f"Expected mana value at position {self.peek().pos}"
-                raise ParseError(msg)
-            value = "".join(parts).upper()
-        # A mana cost can only hold certain symbols, so anything else is a query that cannot match.
-        # '{Q}' is a real symbol (untap) but never appears in a cost, which is why this asks what a
-        # cost may contain rather than what Magic prints. Quoting a value is just an alternate way to
-        # type it (e.g. to protect spaces), not an opt-out of this check — a quoted 'mana:"q"' used to
-        # skip straight to StringValueNode, so it silently matched every card via an empty cost dict.
-        invalid = first_invalid_mana_symbol(value)
-        if invalid is not None:
-            msg = f"Invalid mana symbol {invalid!r} at position {tok.pos}"
+        # Quotes protect the value from tokenization, but the same mana alphabet still applies.
+        if self.peek().type == TT.QUOTED:
+            return ManaValueNode(_mana_part(self.consume()))
+
+        parts: list[str] = []
+        while self.peek().type in (TT.MANA, TT.WORD, TT.NUMBER):
+            if parts and self.peek().space_before:
+                break
+            parts.append(_mana_part(self.consume()))
+        if not parts:
+            msg = f"Expected mana value at position {self.peek().pos}"
             raise ParseError(msg)
-        return ManaValueNode(value)
+        return ManaValueNode("".join(parts))
 
     def parse_string_value(self) -> QueryNode:
         """Parse a simple string value: quoted string or bare word."""
