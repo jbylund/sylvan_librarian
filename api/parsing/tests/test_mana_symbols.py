@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from api.parsing.hand_parser import ParseError, Parser, tokenize
 from api.parsing.mana_symbols import first_invalid_mana_symbol, is_valid_mana_symbol
 
 # Every distinct symbol the card corpus uses in mana_cost_text — 48 of them, via
@@ -141,3 +142,23 @@ def test_junk_is_rejected(symbol: str) -> None:
 def test_first_invalid_mana_symbol(value: str, expected: str | None) -> None:
     """Braced symbols are checked as a whole; bare characters are checked one at a time."""
     assert first_invalid_mana_symbol(value) == expected
+
+
+@pytest.mark.parametrize(
+    argnames=["query", "symbol", "position"],
+    argvalues=[
+        ("mana:2{Q}", "{Q}", 6),
+        ("mana:{Q}2", "{Q}", 5),
+        ("mana:2H", "H", 6),
+        ("mana:2wwq", "Q", 8),
+        ("mana:{W/P}P", "P", 10),  # the P inside the first symbol is legal
+        ("mana:007{Q}", "{Q}", 8),  # the lexer reads 007 as the number 7
+        ("mana:002.5", ".", 8),
+        ("mana:ßH", "H", 6),  # uppercasing expands ß to SS
+    ],
+)
+def test_invalid_mana_symbol_position(query: str, symbol: str, position: int) -> None:
+    """The hand parser points to the first invalid symbol in the original query (#947)."""
+    with pytest.raises(ParseError) as exc:
+        Parser(tokenize(query)).parse()
+    assert str(exc.value) == f"Invalid mana symbol {symbol!r} at position {position}"
