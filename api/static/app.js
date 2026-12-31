@@ -761,7 +761,14 @@ class CardSearch {
 
     // Trailing AND/OR with no right operand: "name:test and", "power>1 or"
     if (/(?:^|\s)(and|or)\s*$/i.test(q)) {
-      return `Failed to parse query: "${query}"`;
+      // Match _quote_trailing_or in post_parse.py. While typing a name such as
+      // 'exotic or', the last word is another name fragment (#1094).
+      const words = query.trim().split(/\s+/);
+      const nameSearch =
+        words.pop().toLowerCase() === 'or' &&
+        words.length > 0 &&
+        words.every(word => /^\p{L}+$/u.test(word) && !/^(and|or)$/i.test(word));
+      if (!nameSearch) return `Failed to parse query: "${query}"`;
     }
 
     // Any word followed by : with no value: "t:" at end, or "(t:)" where ) follows immediately.
