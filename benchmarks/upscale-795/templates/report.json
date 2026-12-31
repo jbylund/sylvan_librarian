@@ -1,0 +1,44 @@
+{
+ "2015_artifact_none_stamp": {
+  "donors": 80,
+  "bevel_lift": 1.78,
+  "ghost_filled": 0.0,
+  "ghost_edge": 2.29,
+  "rule_erased_px": 26
+ },
+ "2015_W_none_nostamp": {
+  "donors": 80,
+  "bevel_lift": 1.09,
+  "ghost_filled": 0.0,
+  "ghost_edge": 3.08,
+  "rule_erased_px": 2
+ },
+ "2015_U_pt_nostamp": {
+  "donors": 80,
+  "bevel_lift": 2.12,
+  "ghost_filled": 0.0,
+  "ghost_edge": 1.84,
+  "rule_erased_px": 6
+ },
+ "2015_R_pt_stamp": {
+  "donors": 80,
+  "bevel_lift": 0.82,
+  "ghost_filled": 0.0,
+  "ghost_edge": 1.63,
+  "rule_erased_px": 0
+ },
+ "2015_land_none_nostamp": {
+  "donors": 80,
+  "bevel_lift": 0.99,
+  "ghost_filled": 0.0,
+  "ghost_edge": 1.41,
+  "rule_erased_px": 0
+ },
+ "2015_multicolor_none_nostamp": {
+  "donors": 80,
+  "bevel_lift": 6.68,
+  "ghost_filled": 0.0,
+  "ghost_edge": 3.65,
+  "rule_erased_px": 0
+ }
+}

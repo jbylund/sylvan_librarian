@@ -1,0 +1,535 @@
+[
+ {
+  "set": "ogw",
+  "collector_number": "51",
+  "name": "Comparative Analysis",
+  "type_line": "Instant",
+  "mana_cost": "{3}{U}",
+  "oracle_text": "Surge {2}{U} (You may cast this spell for its surge cost if you or a teammate has cast another spell this turn.)\nTarget player draws two cards.",
+  "flavor_text": "\"Our time grows short. If we wish to vanquish the Eldrazi, we must unlock the hedrons' secrets.\"\n\u2014Jace Beleren",
+  "power": null,
+  "toughness": null,
+  "rarity": "common",
+  "colors": [
+   "U"
+  ]
+ },
+ {
+  "set": "dsk",
+  "collector_number": "259",
+  "name": "Floodfarm Verge",
+  "type_line": "Land",
+  "mana_cost": "",
+  "oracle_text": "{T}: Add {W}.\n{T}: Add {U}. Activate only if you control a Plains or an Island.",
+  "flavor_text": "Here, the Mistmoors slump like a grieving parent, the once-thriving fields drowned by the relentless deluge.",
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": []
+ },
+ {
+  "set": "m19",
+  "collector_number": "160",
+  "name": "Spit Flame",
+  "type_line": "Instant",
+  "mana_cost": "{2}{R}",
+  "oracle_text": "Spit Flame deals 4 damage to target creature.\nWhenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard to your hand.",
+  "flavor_text": null,
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": [
+   "R"
+  ]
+ },
+ {
+  "set": "plst",
+  "collector_number": "ORI-151",
+  "name": "Goblin Piledriver",
+  "type_line": "Creature \u2014 Goblin Warrior",
+  "mana_cost": "{1}{R}",
+  "oracle_text": "Protection from blue (This creature can't be blocked, targeted, dealt damage, or enchanted by anything blue.)\nWhenever this creature attacks, it gets +2/+0 until end of turn for each other attacking Goblin.",
+  "flavor_text": null,
+  "power": "1",
+  "toughness": "2",
+  "rarity": "rare",
+  "colors": [
+   "R"
+  ]
+ },
+ {
+  "set": "ima",
+  "collector_number": "180",
+  "name": "Overgrown Battlement",
+  "type_line": "Creature \u2014 Wall",
+  "mana_cost": "{1}{G}",
+  "oracle_text": "Defender\n{T}: Add {G} for each creature you control with defender.",
+  "flavor_text": "\"Our enemy is nothing less than the end of all life. We shall not want for allies.\"\n\u2014*The War Diaries*",
+  "power": "0",
+  "toughness": "4",
+  "rarity": "uncommon",
+  "colors": [
+   "G"
+  ]
+ },
+ {
+  "set": "m15",
+  "collector_number": "220",
+  "name": "Juggernaut",
+  "type_line": "Artifact Creature \u2014 Juggernaut",
+  "mana_cost": "{4}",
+  "oracle_text": "This creature attacks each combat if able.\nThis creature can't be blocked by Walls.",
+  "flavor_text": "Many a besieged city has surrendered upon hearing the distinctive rumble of the juggernaut.",
+  "power": "5",
+  "toughness": "3",
+  "rarity": "uncommon",
+  "colors": []
+ },
+ {
+  "set": "eoe",
+  "collector_number": "52",
+  "name": "Cryogen Relic",
+  "type_line": "Artifact",
+  "mana_cost": "{1}{U}",
+  "oracle_text": "When this artifact enters or leaves the battlefield, draw a card.\n{1}{U}, Sacrifice this artifact: Put a stun counter on up to one target tapped creature. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+  "flavor_text": "Older than the Eumidian seedships that populated Evendo.",
+  "power": null,
+  "toughness": null,
+  "rarity": "common",
+  "colors": [
+   "U"
+  ]
+ },
+ {
+  "set": "msc",
+  "collector_number": "763",
+  "name": "Extremis Elite",
+  "type_line": "Creature \u2014 Human Mercenary Villain",
+  "mana_cost": "{1}{R}",
+  "oracle_text": "Power-up \u2014 {4}{R}: Put two +1/+1 counters on this creature. It deals 1 damage to any target. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+  "flavor_text": "In the arms race to recreate the Super-Soldier Serum, something far more dangerous was let loose on the world.",
+  "power": "2",
+  "toughness": "2",
+  "rarity": "common",
+  "colors": [
+   "R"
+  ]
+ },
+ {
+  "set": "rna",
+  "collector_number": "267",
+  "name": "Dovin's Dismissal",
+  "type_line": "Instant",
+  "mana_cost": "{2}{W}{U}",
+  "oracle_text": "Put up to one target tapped creature on top of its owner's library. You may search your library and/or graveyard for a card named Dovin, Architect of Law, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+  "flavor_text": "\"We're finished here.\"",
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": [
+   "U",
+   "W"
+  ]
+ },
+ {
+  "set": "m21",
+  "collector_number": "16",
+  "name": "Dub",
+  "type_line": "Enchantment \u2014 Aura",
+  "mana_cost": "{2}{W}",
+  "oracle_text": "Enchant creature\nEnchanted creature gets +2/+2, has first strike, and is a Knight in addition to its other types. (It deals combat damage before creatures without first strike.)",
+  "flavor_text": "\"Rise, knight of New Benalia.\"",
+  "power": null,
+  "toughness": null,
+  "rarity": "common",
+  "colors": [
+   "W"
+  ]
+ },
+ {
+  "set": "frf",
+  "collector_number": "71",
+  "name": "Grave Strength",
+  "type_line": "Sorcery",
+  "mana_cost": "{1}{B}",
+  "oracle_text": "Choose target creature. Mill three cards, then put a +1/+1 counter on that creature for each creature card in your graveyard. (To mill three cards, put the top three cards of your library into your graveyard.)",
+  "flavor_text": "So long as death follows life, the supply lines of the Sultai will never be cut.",
+  "power": null,
+  "toughness": null,
+  "rarity": "uncommon",
+  "colors": [
+   "B"
+  ]
+ },
+ {
+  "set": "msh",
+  "collector_number": "92",
+  "name": "Cruel Alliance",
+  "type_line": "Sorcery",
+  "mana_cost": "{2}{B}",
+  "oracle_text": "Teamwork 2 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 2 or more.)\nExile target creature with mana value 3 or less. If this spell was cast using teamwork, instead exile target creature and you gain 3 life.",
+  "flavor_text": "\"Die, you pathetic swine!\"\n\u2014Viper, Ophelia Sarkissian",
+  "power": null,
+  "toughness": null,
+  "rarity": "common",
+  "colors": [
+   "B"
+  ]
+ },
+ {
+  "set": "mkc",
+  "collector_number": "121",
+  "name": "Thought Monitor",
+  "type_line": "Artifact Creature \u2014 Construct",
+  "mana_cost": "{6}{U}",
+  "oracle_text": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\nWhen this creature enters, draw two cards.",
+  "flavor_text": "It roams the skies over the Quicksilver Sea, alert for any hint of aberrant thought.",
+  "power": "2",
+  "toughness": "2",
+  "rarity": "rare",
+  "colors": [
+   "U"
+  ]
+ },
+ {
+  "set": "m3c",
+  "collector_number": "359",
+  "name": "Mystic Gate",
+  "type_line": "Land",
+  "mana_cost": "",
+  "oracle_text": "{T}: Add {C}.\n{W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}.",
+  "flavor_text": "The gate of every kithkin doun is a cunning trap, intended to spill visitors into an oubliette from which there is no escape.",
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": []
+ },
+ {
+  "set": "mid",
+  "collector_number": "257",
+  "name": "Pithing Needle",
+  "type_line": "Artifact",
+  "mana_cost": "{1}",
+  "oracle_text": "As this artifact enters, choose a card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
+  "flavor_text": "Occasionally a skaab remembers too much of its former life. Luckily, there's an easy cure.",
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": []
+ },
+ {
+  "set": "cmm",
+  "collector_number": "35",
+  "name": "Kirtar's Wrath",
+  "type_line": "Sorcery",
+  "mana_cost": "{4}{W}{W}",
+  "oracle_text": "Destroy all creatures. They can't be regenerated.\nThreshold \u2014 If there are seven or more cards in your graveyard, instead destroy all creatures, then create two 1/1 white Spirit creature tokens with flying. Creatures destroyed this way can't be regenerated.",
+  "flavor_text": null,
+  "power": null,
+  "toughness": null,
+  "rarity": "uncommon",
+  "colors": [
+   "W"
+  ]
+ },
+ {
+  "set": "neo",
+  "collector_number": "73",
+  "name": "Prosperous Thief",
+  "type_line": "Creature \u2014 Human Ninja",
+  "mana_cost": "{2}{U}",
+  "oracle_text": "Ninjutsu {1}{U} ({1}{U}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhenever one or more Ninja or Rogue creatures you control deal combat damage to a player, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+  "flavor_text": null,
+  "power": "3",
+  "toughness": "2",
+  "rarity": "uncommon",
+  "colors": [
+   "U"
+  ]
+ },
+ {
+  "set": "vow",
+  "collector_number": "221",
+  "name": "Splendid Reclamation",
+  "type_line": "Sorcery",
+  "mana_cost": "{3}{G}",
+  "oracle_text": "Return all land cards from your graveyard to the battlefield tapped.",
+  "flavor_text": "\"These seeds waited faithfully for the sun to rise again. Now, their patience is rewarded.\"\n\u2014Wrenn",
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": [
+   "G"
+  ]
+ },
+ {
+  "set": "plst",
+  "collector_number": "M19-28",
+  "name": "Mighty Leap",
+  "type_line": "Instant",
+  "mana_cost": "{1}{W}",
+  "oracle_text": "Target creature gets +2/+2 and gains flying until end of turn.",
+  "flavor_text": "\"I feel the presence of the God-Pharaoh in the Second Sun, and I rise upon its rays.\"",
+  "power": null,
+  "toughness": null,
+  "rarity": "common",
+  "colors": [
+   "W"
+  ]
+ },
+ {
+  "set": "khc",
+  "collector_number": "11",
+  "name": "Serpent's Soul-Jar",
+  "type_line": "Artifact",
+  "mana_cost": "{2}{B}",
+  "oracle_text": "Whenever an Elf you control dies, exile it.\n{T}, Pay 2 life: Until end of turn, you may cast a creature spell from among cards exiled with this artifact.",
+  "flavor_text": "The coils spiral like time itself, carrying spirits back around from death to reawakening.",
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": [
+   "B"
+  ]
+ },
+ {
+  "set": "c19",
+  "collector_number": "11",
+  "name": "Sudden Substitution",
+  "type_line": "Instant",
+  "mana_cost": "{2}{U}{U}",
+  "oracle_text": "Split second (As long as this spell is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)\nExchange control of target noncreature spell and target creature. Then the spell's controller may choose new targets for it.",
+  "flavor_text": "\"Bow before the might of\u2014wait, what?\"",
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": [
+   "U"
+  ]
+ },
+ {
+  "set": "ktk",
+  "collector_number": "138",
+  "name": "Incremental Growth",
+  "type_line": "Sorcery",
+  "mana_cost": "{3}{G}{G}",
+  "oracle_text": "Put a +1/+1 counter on target creature, two +1/+1 counters on another target creature, and three +1/+1 counters on a third target creature.",
+  "flavor_text": "The bonds of family cross the boundaries of race.",
+  "power": null,
+  "toughness": null,
+  "rarity": "uncommon",
+  "colors": [
+   "G"
+  ]
+ },
+ {
+  "set": "soi",
+  "collector_number": "224",
+  "name": "Root Out",
+  "type_line": "Sorcery",
+  "mana_cost": "{2}{G}",
+  "oracle_text": "Destroy target artifact or enchantment.\nInvestigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+  "flavor_text": null,
+  "power": null,
+  "toughness": null,
+  "rarity": "common",
+  "colors": [
+   "G"
+  ]
+ },
+ {
+  "set": "2x2",
+  "collector_number": "261",
+  "name": "Orzhov Pontiff",
+  "type_line": "Creature \u2014 Human Cleric",
+  "mana_cost": "{1}{W}{B}",
+  "oracle_text": "Haunt (When this creature dies, exile it haunting target creature.)\nWhen this creature enters or the creature it haunts dies, choose one \u2014\n\u2022 Creatures you control get +1/+1 until end of turn.\n\u2022 Creatures you don't control get -1/-1 until end of turn.",
+  "flavor_text": null,
+  "power": "1",
+  "toughness": "1",
+  "rarity": "uncommon",
+  "colors": [
+   "B",
+   "W"
+  ]
+ },
+ {
+  "set": "moc",
+  "collector_number": "14",
+  "name": "Excise the Imperfect",
+  "type_line": "Instant",
+  "mana_cost": "{1}{W}{W}",
+  "oracle_text": "Exile target nonland permanent. Its controller incubates X, where X is its mana value. (They create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)",
+  "flavor_text": "\"Riddles are but petty diversions. Phyrexia is the only truth.\"",
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": [
+   "W"
+  ]
+ },
+ {
+  "set": "msh",
+  "collector_number": "101",
+  "name": "HYDRA Troopers",
+  "type_line": "Creature \u2014 Human Soldier Villain",
+  "mana_cost": "{2}{B}",
+  "oracle_text": "When this creature enters, create a tapped 2/1 black Villain creature token with menace if there are two or more creature cards in your graveyard. Otherwise, mill two cards. (Put the top two cards of your library into your graveyard.)",
+  "flavor_text": "Evil never lacks foot soldiers to do its will.",
+  "power": "3",
+  "toughness": "2",
+  "rarity": "common",
+  "colors": [
+   "B"
+  ]
+ },
+ {
+  "set": "c19",
+  "collector_number": "145",
+  "name": "Guttersnipe",
+  "type_line": "Creature \u2014 Goblin Shaman",
+  "mana_cost": "{2}{R}",
+  "oracle_text": "Whenever you cast an instant or sorcery spell, this creature deals 2 damage to each opponent.",
+  "flavor_text": "\"I found a new toy. Wanna play?\"",
+  "power": "2",
+  "toughness": "2",
+  "rarity": "uncommon",
+  "colors": [
+   "R"
+  ]
+ },
+ {
+  "set": "ecl",
+  "collector_number": "234",
+  "name": "Merrow Skyswimmer",
+  "type_line": "Creature \u2014 Merfolk Soldier",
+  "mana_cost": "{3}{W/U}{W/U}",
+  "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nFlying, vigilance\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token.",
+  "flavor_text": "\"Only fools believe us bound to water.\"",
+  "power": "2",
+  "toughness": "2",
+  "rarity": "common",
+  "colors": [
+   "U",
+   "W"
+  ]
+ },
+ {
+  "set": "c18",
+  "collector_number": "293",
+  "name": "Plains",
+  "type_line": "Basic Land \u2014 Plains",
+  "mana_cost": "",
+  "oracle_text": "({T}: Add {W}.)",
+  "flavor_text": null,
+  "power": null,
+  "toughness": null,
+  "rarity": "common",
+  "colors": []
+ },
+ {
+  "set": "uma",
+  "collector_number": "13",
+  "name": "Dawn Charm",
+  "type_line": "Instant",
+  "mana_cost": "{1}{W}",
+  "oracle_text": "Choose one \u2014\n\u2022 Prevent all combat damage that would be dealt this turn.\n\u2022 Regenerate target creature.\n\u2022 Counter target spell that targets you.",
+  "flavor_text": null,
+  "power": null,
+  "toughness": null,
+  "rarity": "uncommon",
+  "colors": [
+   "W"
+  ]
+ },
+ {
+  "set": "dft",
+  "collector_number": "106",
+  "name": "Spin Out",
+  "type_line": "Instant",
+  "mana_cost": "{1}{B}{B}",
+  "oracle_text": "Destroy target creature or Vehicle.",
+  "flavor_text": "\"Good sportsmanship wins the crowd. Bad sportsmanship wins the race.\"\n\u2014Winter",
+  "power": null,
+  "toughness": null,
+  "rarity": "common",
+  "colors": [
+   "B"
+  ]
+ },
+ {
+  "set": "otj",
+  "collector_number": "184",
+  "name": "Stubborn Burrowfiend",
+  "type_line": "Creature \u2014 Badger Beast Mount",
+  "mana_cost": "{1}{G}",
+  "oracle_text": "Whenever this creature becomes saddled for the first time each turn, mill two cards, then this creature gets +X/+X until end of turn, where X is the number of creature cards in your graveyard.\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+  "flavor_text": null,
+  "power": "2",
+  "toughness": "2",
+  "rarity": "uncommon",
+  "colors": [
+   "G"
+  ]
+ },
+ {
+  "set": "plst",
+  "collector_number": "DDT-15",
+  "name": "Misdirection",
+  "type_line": "Instant",
+  "mana_cost": "{3}{U}{U}",
+  "oracle_text": "You may exile a blue card from your hand rather than pay this spell's mana cost.\nChange the target of target spell with a single target.",
+  "flavor_text": null,
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": [
+   "U"
+  ]
+ },
+ {
+  "set": "ima",
+  "collector_number": "53",
+  "name": "Doorkeeper",
+  "type_line": "Creature \u2014 Homunculus",
+  "mana_cost": "{1}{U}",
+  "oracle_text": "Defender\n{2}{U}, {T}: Target player mills X cards, where X is the number of creatures you control with defender.",
+  "flavor_text": "One piercing stare usually convinces thieves to go elsewhere.",
+  "power": "0",
+  "toughness": "4",
+  "rarity": "common",
+  "colors": [
+   "U"
+  ]
+ },
+ {
+  "set": "c21",
+  "collector_number": "119",
+  "name": "Dig Through Time",
+  "type_line": "Instant",
+  "mana_cost": "{6}{U}{U}",
+  "oracle_text": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nLook at the top seven cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order.",
+  "flavor_text": null,
+  "power": null,
+  "toughness": null,
+  "rarity": "rare",
+  "colors": [
+   "U"
+  ]
+ },
+ {
+  "set": "m19",
+  "collector_number": "187",
+  "name": "Greenwood Sentinel",
+  "type_line": "Creature \u2014 Elf Scout",
+  "mana_cost": "{1}{G}",
+  "oracle_text": "Vigilance (Attacking doesn't cause this creature to tap.)",
+  "flavor_text": "Within a mile of the woodland, you will feel her eyes upon you. Within its borders, you will feel her blade.",
+  "power": "2",
+  "toughness": "2",
+  "rarity": "common",
+  "colors": [
+   "G"
+  ]
+ }
+]

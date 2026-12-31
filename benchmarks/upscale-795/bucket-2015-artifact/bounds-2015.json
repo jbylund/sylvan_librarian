@@ -1,0 +1,78 @@
+{
+ "bounds": {
+  "border inner": [
+   30,
+   1011,
+   30,
+   715
+  ],
+  "title bar": [
+   52,
+   104,
+   52,
+   698
+  ],
+  "art window": [
+   118,
+   581,
+   55,
+   689
+  ],
+  "type bar": [
+   588,
+   639,
+   52,
+   697
+  ],
+  "text box": [
+   646,
+   966,
+   49,
+   689
+  ],
+  "holo stamp": [
+   950,
+   976,
+   330,
+   414
+  ],
+  "bottom lines": [
+   972,
+   1014,
+   30,
+   715
+  ]
+ },
+ "derived": {
+  "title interior (safe to inpaint)": [
+   58,
+   102,
+   68,
+   680
+  ],
+  "type interior": [
+   594,
+   634,
+   62,
+   640
+  ],
+  "text interior": [
+   652,
+   958,
+   56,
+   682
+  ],
+  "mana cost slot": [
+   58,
+   102,
+   600,
+   694
+  ],
+  "set symbol slot": [
+   592,
+   636,
+   600,
+   693
+  ]
+ }
+}

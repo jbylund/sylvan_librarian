@@ -1,0 +1,953 @@
+[
+ {
+  "name": "Comparative Analysis",
+  "bucket": "U_none_plain",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-med",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   11.122329895297733,
+   11.853502190401512
+  ],
+  "type bar": [
+   15.660624734349515,
+   17.865525232921
+  ],
+  "text box": [
+   13.350809387156989,
+   10.829743481233338
+  ],
+  "outer frame": [
+   14.896788224551166,
+   13.363798554256652
+  ]
+ },
+ {
+  "name": "Floodfarm Verge",
+  "bucket": "land_none_stamp",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-med",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   13.792375347841254,
+   15.753744076748642
+  ],
+  "type bar": [
+   17.23961807243825,
+   18.784406916156104
+  ],
+  "text box": [
+   13.058294943462904,
+   11.714020294022252
+  ],
+  "outer frame": [
+   14.703635838759082,
+   13.984172356159643
+  ]
+ },
+ {
+  "name": "Spit Flame",
+  "bucket": "R_none_stamp",
+  "shape": [
+   "nopt",
+   "noflavour",
+   "oracle-long",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   13.644955919451045,
+   15.65993053596464
+  ],
+  "type bar": [
+   13.530141155710997,
+   14.527626609116934
+  ],
+  "text box": [
+   14.085992470668426,
+   11.658186945132282
+  ],
+  "outer frame": [
+   15.791467872907123,
+   14.32983854271523
+  ]
+ },
+ {
+  "name": "Goblin Piledriver",
+  "bucket": "R_pt_stamp",
+  "shape": [
+   "pt",
+   "noflavour",
+   "oracle-long",
+   "multipara"
+  ],
+  "title bar": [
+   11.337374437758802,
+   12.401272311457237
+  ],
+  "type bar": [
+   11.820538502895864,
+   12.040777471434401
+  ],
+  "text box": [
+   11.922472321511108,
+   10.576514482778594
+  ],
+  "outer frame": [
+   13.37638668266792,
+   12.639582574107651
+  ]
+ },
+ {
+  "name": "Overgrown Battlement",
+  "bucket": "G_pt_plain",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-med",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   11.911050750889757,
+   12.903552770371265
+  ],
+  "type bar": [
+   14.016159607218677,
+   15.183353102984062
+  ],
+  "text box": [
+   13.850577720148626,
+   11.96588885626844
+  ],
+  "outer frame": [
+   15.619018317483013,
+   14.52443626887046
+  ]
+ },
+ {
+  "name": "Juggernaut",
+  "bucket": "artifact_pt_plain",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-med",
+   "multipara"
+  ],
+  "title bar": [
+   12.331163108894208,
+   14.843972182910425
+  ],
+  "type bar": [
+   9.567430144230261,
+   9.796057801687146
+  ],
+  "text box": [
+   12.007184722831516,
+   10.516072000410013
+  ],
+  "outer frame": [
+   12.475120443213093,
+   11.852815248214469
+  ]
+ },
+ {
+  "name": "Cryogen Relic",
+  "bucket": "U_none_plain",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-long",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   12.838830721365655,
+   15.133882703625643
+  ],
+  "type bar": [
+   15.481001539269615,
+   16.9791253062721
+  ],
+  "text box": [
+   12.925566862053483,
+   10.627561201502145
+  ],
+  "outer frame": [
+   14.083383453474926,
+   12.844761273797115
+  ]
+ },
+ {
+  "name": "Extremis Elite",
+  "bucket": "R_pt_plain",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-long",
+   "inline-sym"
+  ],
+  "title bar": [
+   13.104432183261487,
+   15.204585190786002
+  ],
+  "type bar": [
+   10.985970373428993,
+   10.75481389669594
+  ],
+  "text box": [
+   13.085946767511757,
+   11.007027242249022
+  ],
+  "outer frame": [
+   14.301961728416403,
+   13.114441736931488
+  ]
+ },
+ {
+  "name": "Dovin's Dismissal",
+  "bucket": "multicolor_none_stamp",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-long",
+   "cost3+"
+  ],
+  "title bar": [
+   12.159518941211985,
+   12.647525346833426
+  ],
+  "type bar": [
+   15.731037023645406,
+   17.63723404197512
+  ],
+  "text box": [
+   12.219370515787242,
+   9.776573886421973
+  ],
+  "outer frame": [
+   13.274725224341228,
+   11.8735710218459
+  ]
+ },
+ {
+  "name": "Dub",
+  "bucket": "W_none_plain",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-long",
+   "multipara"
+  ],
+  "title bar": [
+   14.190686428198639,
+   14.850289033813223
+  ],
+  "type bar": [
+   10.362457234737857,
+   11.129766095536237
+  ],
+  "text box": [
+   13.265334630271004,
+   10.767625456252778
+  ],
+  "outer frame": [
+   13.417837661558039,
+   12.253276305177877
+  ]
+ },
+ {
+  "name": "Grave Strength",
+  "bucket": "B_none_plain",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-long"
+  ],
+  "title bar": [
+   13.993893922932214,
+   15.30062313222941
+  ],
+  "type bar": [
+   16.873956100044417,
+   17.34591190911307
+  ],
+  "text box": [
+   11.559474648215279,
+   9.649670413925271
+  ],
+  "outer frame": [
+   13.948190759085799,
+   12.549057916518587
+  ]
+ },
+ {
+  "name": "Cruel Alliance",
+  "bucket": "B_none_plain",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-long",
+   "multipara"
+  ],
+  "title bar": [
+   14.512516642091413,
+   15.741726145895576
+  ],
+  "type bar": [
+   17.5461686136852,
+   19.12283672207072
+  ],
+  "text box": [
+   12.665790295658022,
+   10.726115030648929
+  ],
+  "outer frame": [
+   14.449757326570872,
+   13.21442993149056
+  ]
+ },
+ {
+  "name": "Thought Monitor",
+  "bucket": "U_pt_stamp",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-med",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   11.136204587362876,
+   12.72535311494169
+  ],
+  "type bar": [
+   11.457678172099186,
+   12.124257254440083
+  ],
+  "text box": [
+   13.102804557303871,
+   11.064063858666222
+  ],
+  "outer frame": [
+   13.433853219886323,
+   12.569519559413806
+  ]
+ },
+ {
+  "name": "Mystic Gate",
+  "bucket": "land_none_stamp",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-short",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   14.592448061675928,
+   18.29056269944656
+  ],
+  "type bar": [
+   16.29510410706809,
+   18.085067496084427
+  ],
+  "text box": [
+   13.130687289435603,
+   12.16092655697878
+  ],
+  "outer frame": [
+   14.735934261496869,
+   14.340940948122036
+  ]
+ },
+ {
+  "name": "Pithing Needle",
+  "bucket": "artifact_none_stamp",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-med",
+   "multipara"
+  ],
+  "title bar": [
+   12.310671203418979,
+   13.721348510668204
+  ],
+  "type bar": [
+   14.342536784558257,
+   15.860688182492467
+  ],
+  "text box": [
+   13.314309283139574,
+   11.182463447027889
+  ],
+  "outer frame": [
+   14.680413383884085,
+   13.508781758637156
+  ]
+ },
+ {
+  "name": "Kirtar's Wrath",
+  "bucket": "W_none_plain",
+  "shape": [
+   "nopt",
+   "noflavour",
+   "oracle-long",
+   "multipara",
+   "cost3+"
+  ],
+  "title bar": [
+   9.882216429139888,
+   11.898069252385977
+  ],
+  "type bar": [
+   13.77534358541638,
+   15.740785989742882
+  ],
+  "text box": [
+   10.973489506863425,
+   10.066658196038158
+  ],
+  "outer frame": [
+   11.509331210002196,
+   11.262526370942771
+  ]
+ },
+ {
+  "name": "Prosperous Thief",
+  "bucket": "U_pt_plain",
+  "shape": [
+   "pt",
+   "noflavour",
+   "oracle-long",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   11.978969967205762,
+   12.675571688297003
+  ],
+  "type bar": [
+   11.882937433370188,
+   12.721838472410257
+  ],
+  "text box": [
+   11.700538283303842,
+   9.942526528093374
+  ],
+  "outer frame": [
+   13.197108281239075,
+   12.174537127176336
+  ]
+ },
+ {
+  "name": "Splendid Reclamation",
+  "bucket": "G_none_stamp",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-med"
+  ],
+  "title bar": [
+   11.289392241799463,
+   11.954532009012384
+  ],
+  "type bar": [
+   16.497866110771355,
+   19.146419618009073
+  ],
+  "text box": [
+   13.944493652325512,
+   12.153450415324986
+  ],
+  "outer frame": [
+   15.052873787178722,
+   14.150085465619945
+  ]
+ },
+ {
+  "name": "Mighty Leap",
+  "bucket": "W_none_plain",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-med"
+  ],
+  "title bar": [
+   11.917315048891249,
+   14.259136565277984
+  ],
+  "type bar": [
+   12.292037254676288,
+   13.367369299053022
+  ],
+  "text box": [
+   14.50001144862397,
+   11.673148685868535
+  ],
+  "outer frame": [
+   14.462095357807137,
+   13.30422140035521
+  ]
+ },
+ {
+  "name": "Serpent's Soul-Jar",
+  "bucket": "B_none_stamp",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-med",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   13.019435007486342,
+   12.037087070558645
+  ],
+  "type bar": [
+   16.056927281846104,
+   15.341657665781561
+  ],
+  "text box": [
+   12.758220655651161,
+   10.010666069330272
+  ],
+  "outer frame": [
+   13.220380245925387,
+   11.647542921351132
+  ]
+ },
+ {
+  "name": "Sudden Substitution",
+  "bucket": "U_none_stamp",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-long",
+   "multipara",
+   "cost3+"
+  ],
+  "title bar": [
+   11.175401179800886,
+   11.48061043846071
+  ],
+  "type bar": [
+   16.43973729731493,
+   18.907378565323736
+  ],
+  "text box": [
+   13.258154791915924,
+   10.371701455771888
+  ],
+  "outer frame": [
+   14.860098237004113,
+   12.98137439239216
+  ]
+ },
+ {
+  "name": "Incremental Growth",
+  "bucket": "G_none_plain",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-med",
+   "cost3+"
+  ],
+  "title bar": [
+   10.808643578937511,
+   11.489538518910699
+  ],
+  "type bar": [
+   15.743372292857114,
+   16.542398031493946
+  ],
+  "text box": [
+   13.312129435107538,
+   11.103498828423682
+  ],
+  "outer frame": [
+   14.221000187933384,
+   13.038702397964155
+  ]
+ },
+ {
+  "name": "Root Out",
+  "bucket": "G_none_plain",
+  "shape": [
+   "nopt",
+   "noflavour",
+   "oracle-med",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   14.147696027437608,
+   16.797532151959345
+  ],
+  "type bar": [
+   15.860551391775113,
+   16.422441305003726
+  ],
+  "text box": [
+   15.646188657701375,
+   13.376431231185059
+  ],
+  "outer frame": [
+   16.113343192846916,
+   15.100832131422948
+  ]
+ },
+ {
+  "name": "Orzhov Pontiff",
+  "bucket": "multicolor_pt_plain",
+  "shape": [
+   "pt",
+   "noflavour",
+   "oracle-long",
+   "multipara",
+   "cost3+"
+  ],
+  "title bar": [
+   13.034233343995922,
+   12.225623218202204
+  ],
+  "type bar": [
+   14.31601456609721,
+   14.237547706541493
+  ],
+  "text box": [
+   13.355554407879271,
+   10.528679098592868
+  ],
+  "outer frame": [
+   13.71961220153483,
+   12.146148517942503
+  ]
+ },
+ {
+  "name": "Excise the Imperfect",
+  "bucket": "W_none_stamp",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-long",
+   "inline-sym",
+   "cost3+"
+  ],
+  "title bar": [
+   9.776791163032492,
+   9.369907378731206
+  ],
+  "type bar": [
+   14.75275341185278,
+   16.456708624757596
+  ],
+  "text box": [
+   11.877398750950976,
+   10.086084776304498
+  ],
+  "outer frame": [
+   11.940582537787364,
+   11.087731489216338
+  ]
+ },
+ {
+  "name": "HYDRA Troopers",
+  "bucket": "B_pt_plain",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-long"
+  ],
+  "title bar": [
+   13.96487622908163,
+   15.204825071879196
+  ],
+  "type bar": [
+   12.945792808832447,
+   12.907155806064925
+  ],
+  "text box": [
+   12.070157235757751,
+   10.157932930239674
+  ],
+  "outer frame": [
+   13.901379480520209,
+   12.637759026478928
+  ]
+ },
+ {
+  "name": "Guttersnipe",
+  "bucket": "R_pt_plain",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-med"
+  ],
+  "title bar": [
+   13.622077914008418,
+   15.01046778455563
+  ],
+  "type bar": [
+   13.021864294986557,
+   12.756892128567188
+  ],
+  "text box": [
+   14.727242638858351,
+   12.813073169805788
+  ],
+  "outer frame": [
+   15.464239402480066,
+   14.483033482197957
+  ]
+ },
+ {
+  "name": "Merrow Skyswimmer",
+  "bucket": "multicolor_pt_plain",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-long",
+   "multipara",
+   "inline-sym",
+   "cost3+",
+   "hybrid"
+  ],
+  "title bar": [
+   11.85225812066356,
+   11.503929304967293
+  ],
+  "type bar": [
+   12.69981651632363,
+   12.21221000233999
+  ],
+  "text box": [
+   13.077287833357701,
+   10.188691763825128
+  ],
+  "outer frame": [
+   12.9099619874807,
+   11.45695353631419
+  ]
+ },
+ {
+  "name": "Plains",
+  "bucket": "land_none_plain",
+  "shape": [
+   "nopt",
+   "noflavour",
+   "oracle-short",
+   "inline-sym"
+  ],
+  "title bar": [
+   14.419566457686862,
+   15.441319797857231
+  ],
+  "type bar": [
+   12.55655793162611,
+   12.296439622595232
+  ],
+  "text box": [
+   15.778780119520688,
+   15.369005416419109
+  ],
+  "outer frame": [
+   15.048071854402973,
+   14.937495144581742
+  ]
+ },
+ {
+  "name": "Dawn Charm",
+  "bucket": "W_none_plain",
+  "shape": [
+   "nopt",
+   "noflavour",
+   "oracle-med",
+   "multipara"
+  ],
+  "title bar": [
+   10.707150098048121,
+   12.005094565049925
+  ],
+  "type bar": [
+   12.600212061658635,
+   12.945578589876261
+  ],
+  "text box": [
+   13.756673109145376,
+   12.190337119597936
+  ],
+  "outer frame": [
+   13.876243607976473,
+   13.294025408102765
+  ]
+ },
+ {
+  "name": "Spin Out",
+  "bucket": "B_none_plain",
+  "shape": [
+   "nopt",
+   "flavour",
+   "oracle-short",
+   "cost3+"
+  ],
+  "title bar": [
+   15.153164154960217,
+   17.54806884291166
+  ],
+  "type bar": [
+   16.14919167479673,
+   17.406034431724603
+  ],
+  "text box": [
+   15.008380600169037,
+   13.58329231354059
+  ],
+  "outer frame": [
+   16.070821598649417,
+   15.443479592349892
+  ]
+ },
+ {
+  "name": "Stubborn Burrowfiend",
+  "bucket": "G_pt_plain",
+  "shape": [
+   "pt",
+   "noflavour",
+   "oracle-long",
+   "multipara"
+  ],
+  "title bar": [
+   10.644874928849507,
+   12.177067094744265
+  ],
+  "type bar": [
+   10.973983858839908,
+   11.598972672453488
+  ],
+  "text box": [
+   11.561402702061622,
+   9.980286173949045
+  ],
+  "outer frame": [
+   12.800719039775457,
+   12.017436439790597
+  ]
+ },
+ {
+  "name": "Misdirection",
+  "bucket": "U_none_stamp",
+  "shape": [
+   "nopt",
+   "noflavour",
+   "oracle-med",
+   "multipara",
+   "cost3+"
+  ],
+  "title bar": [
+   11.54323615853395,
+   14.021701922624858
+  ],
+  "type bar": [
+   14.31099708017057,
+   15.571974651003588
+  ],
+  "text box": [
+   13.051743233999781,
+   12.172529633479847
+  ],
+  "outer frame": [
+   14.431290556377048,
+   14.204188463702911
+  ]
+ },
+ {
+  "name": "Doorkeeper",
+  "bucket": "U_pt_plain",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-med",
+   "multipara",
+   "inline-sym"
+  ],
+  "title bar": [
+   13.453200220233068,
+   16.19901670548645
+  ],
+  "type bar": [
+   12.171167412924412,
+   12.456536735887187
+  ],
+  "text box": [
+   12.692450915977007,
+   11.285804374591082
+  ],
+  "outer frame": [
+   14.001560714846192,
+   13.30640176741478
+  ]
+ },
+ {
+  "name": "Dig Through Time",
+  "bucket": "U_none_stamp",
+  "shape": [
+   "nopt",
+   "noflavour",
+   "oracle-long",
+   "multipara",
+   "inline-sym",
+   "cost3+"
+  ],
+  "title bar": [
+   11.323232820279612,
+   11.73949102860911
+  ],
+  "type bar": [
+   16.040205397129544,
+   17.487895939663595
+  ],
+  "text box": [
+   12.779258860369978,
+   11.098271204405325
+  ],
+  "outer frame": [
+   13.755466135563072,
+   12.870826237342715
+  ]
+ },
+ {
+  "name": "Greenwood Sentinel",
+  "bucket": "G_pt_plain",
+  "shape": [
+   "pt",
+   "flavour",
+   "oracle-short"
+  ],
+  "title bar": [
+   12.486494956302677,
+   12.865490148491183
+  ],
+  "type bar": [
+   12.304123126473023,
+   12.597574402075104
+  ],
+  "text box": [
+   14.796992562457865,
+   12.701172897074555
+  ],
+  "outer frame": [
+   15.657284019001011,
+   14.531804108004494
+  ]
+ }
+]

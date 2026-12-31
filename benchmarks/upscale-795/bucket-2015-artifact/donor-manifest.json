@@ -1,0 +1,252 @@
+{
+ "bucket": [
+  "2015",
+  "black",
+  [],
+  "artifact",
+  "none",
+  true
+ ],
+ "donors": [
+  {
+   "set": "pxln",
+   "cn": "251p",
+   "name": "Vanquisher's Banner",
+   "path": "bucket_art2015/pxln_251p.webp"
+  },
+  {
+   "set": "pip",
+   "cn": "765",
+   "name": "Panharmonicon",
+   "path": "bucket_art2015/pip_765.webp"
+  },
+  {
+   "set": "msc",
+   "cn": "752",
+   "name": "Swordsman's Steel",
+   "path": "bucket_art2015/msc_752.webp"
+  },
+  {
+   "set": "pw26",
+   "cn": "3",
+   "name": "Gilded Lotus",
+   "path": "bucket_art2015/pw26_3.webp"
+  },
+  {
+   "set": "mps",
+   "cn": "37",
+   "name": "Ensnaring Bridge",
+   "path": "bucket_art2015/mps_37.webp"
+  },
+  {
+   "set": "plst",
+   "cn": "XLN-251",
+   "name": "Vanquisher's Banner",
+   "path": "bucket_art2015/plst_XLN-251.webp"
+  },
+  {
+   "set": "2x2",
+   "cn": "310",
+   "name": "Panharmonicon",
+   "path": "bucket_art2015/2x2_310.webp"
+  },
+  {
+   "set": "pm19",
+   "cn": "230s",
+   "name": "Desecrated Tomb",
+   "path": "bucket_art2015/pm19_230s.webp"
+  },
+  {
+   "set": "ncc",
+   "cn": "373",
+   "name": "Oblivion Stone",
+   "path": "bucket_art2015/ncc_373.webp"
+  },
+  {
+   "set": "c14",
+   "cn": "243",
+   "name": "Jet Medallion",
+   "path": "bucket_art2015/c14_243.webp"
+  },
+  {
+   "set": "sld",
+   "cn": "IFIYW-10",
+   "name": "Sol Ring",
+   "path": "bucket_art2015/sld_IFIYW-10.webp"
+  },
+  {
+   "set": "m3c",
+   "cn": "302",
+   "name": "Mystic Forge",
+   "path": "bucket_art2015/m3c_302.webp"
+  },
+  {
+   "set": "m19",
+   "cn": "232",
+   "name": "Dragon's Hoard",
+   "path": "bucket_art2015/m19_232.webp"
+  },
+  {
+   "set": "cmm",
+   "cn": "743",
+   "name": "Darksteel Monolith",
+   "path": "bucket_art2015/cmm_743.webp"
+  },
+  {
+   "set": "uma",
+   "cn": "229",
+   "name": "Mana Vault",
+   "path": "bucket_art2015/uma_229.webp"
+  },
+  {
+   "set": "plst",
+   "cn": "BBD-241",
+   "name": "Mycosynth Lattice",
+   "path": "bucket_art2015/plst_BBD-241.webp"
+  },
+  {
+   "set": "mps",
+   "cn": "24",
+   "name": "Sol Ring",
+   "path": "bucket_art2015/mps_24.webp"
+  },
+  {
+   "set": "40k",
+   "cn": "237\u2605",
+   "name": "Endless Atlas",
+   "path": "bucket_art2015/40k_237\u2605.webp"
+  },
+  {
+   "set": "prix",
+   "cn": "182p",
+   "name": "Silent Gravestone",
+   "path": "bucket_art2015/prix_182p.webp"
+  },
+  {
+   "set": "ncc",
+   "cn": "93",
+   "name": "Threefold Signal",
+   "path": "bucket_art2015/ncc_93.webp"
+  },
+  {
+   "set": "ovnt",
+   "cn": "2021C",
+   "name": "Mox Ruby",
+   "path": "bucket_art2015/ovnt_2021C.webp"
+  },
+  {
+   "set": "cmm",
+   "cn": "947",
+   "name": "Endless Atlas",
+   "path": "bucket_art2015/cmm_947.webp"
+  },
+  {
+   "set": "sld",
+   "cn": "1096",
+   "name": "Sword of Truth and Justice",
+   "path": "bucket_art2015/sld_1096.webp"
+  },
+  {
+   "set": "pm19",
+   "cn": "244s",
+   "name": "Sigiled Sword of Valeron",
+   "path": "bucket_art2015/pm19_244s.webp"
+  },
+  {
+   "set": "pemn",
+   "cn": "200s",
+   "name": "Stitcher's Graft",
+   "path": "bucket_art2015/pemn_200s.webp"
+  },
+  {
+   "set": "c17",
+   "cn": "224",
+   "name": "Staff of Nin",
+   "path": "bucket_art2015/c17_224.webp"
+  },
+  {
+   "set": "pone",
+   "cn": "244s",
+   "name": "Sword of Forge and Frontier",
+   "path": "bucket_art2015/pone_244s.webp"
+  },
+  {
+   "set": "c14",
+   "cn": "55",
+   "name": "Crown of Doom",
+   "path": "bucket_art2015/c14_55.webp"
+  },
+  {
+   "set": "40k",
+   "cn": "239",
+   "name": "Gilded Lotus",
+   "path": "bucket_art2015/40k_239.webp"
+  },
+  {
+   "set": "c16",
+   "cn": "251",
+   "name": "Empyrial Plate",
+   "path": "bucket_art2015/c16_251.webp"
+  },
+  {
+   "set": "msh",
+   "cn": "248",
+   "name": "Iron Man Armor",
+   "path": "bucket_art2015/msh_248.webp"
+  },
+  {
+   "set": "2x2",
+   "cn": "317",
+   "name": "Vedalken Orrery",
+   "path": "bucket_art2015/2x2_317.webp"
+  },
+  {
+   "set": "pakh",
+   "cn": "235s",
+   "name": "Pyramid of the Pantheon",
+   "path": "bucket_art2015/pakh_235s.webp"
+  },
+  {
+   "set": "pip",
+   "cn": "138",
+   "name": "Nuka-Nuke Launcher",
+   "path": "bucket_art2015/pip_138.webp"
+  },
+  {
+   "set": "pone",
+   "cn": "233p",
+   "name": "Monument to Perfection",
+   "path": "bucket_art2015/pone_233p.webp"
+  },
+  {
+   "set": "mkc",
+   "cn": "235",
+   "name": "Scroll of Fate",
+   "path": "bucket_art2015/mkc_235.webp"
+  },
+  {
+   "set": "c21",
+   "cn": "249",
+   "name": "Loxodon Warhammer",
+   "path": "bucket_art2015/c21_249.webp"
+  },
+  {
+   "set": "plg25",
+   "cn": "1",
+   "name": "Chromatic Lantern",
+   "path": "bucket_art2015/plg25_1.webp"
+  },
+  {
+   "set": "2xm",
+   "cn": "234",
+   "name": "Batterskull",
+   "path": "bucket_art2015/2xm_234.webp"
+  },
+  {
+   "set": "pstx",
+   "cn": "259p",
+   "name": "Strixhaven Stadium",
+   "path": "bucket_art2015/pstx_259p.webp"
+  }
+ ]
+}
