@@ -623,6 +623,20 @@ describe('CardSearch validateQuery', () => {
     expect(search.validateQuery('oracle:"draw a card"')).toBeNull();
   });
 
+  it.each(['exotic or', '  exotic   OR  ', 'fire ice or', 'exotic or bird'])(
+    'accepts name searches while typing %s',
+    query => {
+      expect(search.validateQuery(query)).toBeNull();
+    }
+  );
+
+  it.each(['power>1 or', 'exotic or bird or', 'exotic and or', 'or'])(
+    'still rejects a dangling boolean operator in %s',
+    query => {
+      expect(search.validateQuery(query)).toBe(`Failed to parse query: "${query}"`);
+    }
+  );
+
   it('still reports a field with no value', () => {
     expect(search.validateQuery('t:')).toBe('Failed to parse query: "t:"');
     expect(search.validateQuery('(t:)')).toBe('Failed to parse query: "(t:)"');

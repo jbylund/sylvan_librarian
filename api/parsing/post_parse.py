@@ -21,6 +21,21 @@ def finalize_query(query: Query) -> Query:
     return flatten_and_deduplicate_compounds(query)
 
 
+def _quote_trailing_or(query: str) -> str:
+    """Keep an unfinished name like 'exotic or' searchable while typing (#1094)."""
+    if query.rstrip()[-2:].lower() != "or":
+        return query
+
+    # Only bare name words qualify. A dangling operator in a structured query
+    # such as 'power>1 or' is still an error.
+    *words, last = query.split()
+    if not words or last.lower() != "or":
+        return query
+    if any(not word.isalpha() or word.lower() in {"and", "or"} for word in words):
+        return query
+    return f'{" ".join(words)} "{last}"'
+
+
 def parse_query(query: str | None, parser_fn: Callable[[str | None], Query]) -> Query:
     """Run *parser_fn* on *query*, then ``finalize_query``.
 
@@ -29,4 +44,5 @@ def parse_query(query: str | None, parser_fn: Callable[[str | None], Query]) -> 
     """
     if query is not None:
         check_query_byte_length(query)
+        query = _quote_trailing_or(query)
     return finalize_query(parser_fn(query))
